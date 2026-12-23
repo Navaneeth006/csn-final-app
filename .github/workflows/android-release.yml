@@ -107,7 +107,7 @@ jobs:
           APK="$PROJECT_DIR/android-build/csn-live-release-arm64.apk"
           BT="$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -1)"
           "$BT/apksigner" verify --print-certs "$APK"
-          SHA256="$("$BT/apksigner" verify --print-certs "$APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -1)"
+          SHA256="$("$BT/apksigner" verify --print-certs "$APK" | sed -n 's/^.*certificate SHA-256 digest: //p' | head -1)"
           EXPECTED="77aed0c17efe4cf7f3420cf832c10b87a84cd01c135d47d2049c760285585535"
           if [ "$SHA256" != "$EXPECTED" ]; then
             echo "::error::The APK is not signed with the CSN.Live upload key. Got: $SHA256"
