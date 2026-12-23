@@ -8,9 +8,12 @@ Download the run artifacts, or the `android-play-upload.zip` file from the GitHu
 | File | Use |
 | --- | --- |
 | `csn-live-release.aab` | Upload this to Google Play Console. |
-| `csn-live-release.apk` | Install this on a test Android phone from the same build. |
 | `SHA256SUMS.txt` | File checksums. Compare them after download. |
 | `store/` | Listing draft, release checklist, privacy policy template, these steps. |
+
+The run artifacts (and the GitHub Release) also hold
+`csn-live-release-arm64.apk`. Install that file on a 64-bit test Android phone.
+It is not in the zip; Play does not need an APK.
 
 ## Steps
 
@@ -18,8 +21,8 @@ Download the run artifacts, or the `android-play-upload.zip` file from the GitHu
    Firebase project values. A build with empty values cannot sign in.
 2. Download the zip from the latest successful **Android signed build** run.
 3. Confirm the file checksums with `sha256sum -c SHA256SUMS.txt`.
-4. Install `csn-live-release.apk` on a real Android phone. Open the app, sign in
-   with the Admin account, and test the camera and recording flow.
+4. Install `csn-live-release-arm64.apk` on a real 64-bit Android phone. Open the
+   app, sign in with the Admin account, and test the camera and recording flow.
 5. In Google Play Console, create the app with the package name
    `com.csnlive.app` (if it does not exist yet).
 6. Complete **Store listing**, **Data safety**, **Content rating**,

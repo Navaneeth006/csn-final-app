@@ -85,7 +85,7 @@ jobs:
           cd "$PROJECT_DIR"
           flutter pub get
           flutter analyze --no-pub
-          flutter build apk --release --dart-define-from-file=firebase_defines.json
+          flutter build apk --release --split-per-abi --target-platform android-arm64 --dart-define-from-file=firebase_defines.json
           flutter build appbundle --release --dart-define-from-file=firebase_defines.json
 
       - name: Collect the release files
@@ -93,12 +93,12 @@ jobs:
           set -euo pipefail
           cd "$PROJECT_DIR"
           mkdir -p android-build/store
-          cp build/app/outputs/flutter-apk/app-release.apk android-build/csn-live-release.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk android-build/csn-live-release-arm64.apk
           cp build/app/outputs/bundle/release/app-release.aab android-build/csn-live-release.aab
           cp docs/STORE_LISTING_DRAFT.md docs/STORE_RELEASE_CHECKLIST.md docs/PRIVACY_POLICY_TEMPLATE.md docs/PLAY_UPLOAD_STEPS.md android-build/store/
           cd android-build
-          sha256sum csn-live-release.apk csn-live-release.aab > SHA256SUMS.txt
-          zip -r -q android-play-upload.zip csn-live-release.aab csn-live-release.apk SHA256SUMS.txt store
+          sha256sum csn-live-release-arm64.apk csn-live-release.aab > SHA256SUMS.txt
+          zip -r -q android-play-upload.zip csn-live-release.aab SHA256SUMS.txt store
           ls -lh
 
       - name: Upload the build artifacts
@@ -106,7 +106,7 @@ jobs:
         with:
           name: csn-live-android-signed
           path: |
-            csn_live/android-build/csn-live-release.apk
+            csn_live/android-build/csn-live-release-arm64.apk
             csn_live/android-build/csn-live-release.aab
             csn_live/android-build/android-play-upload.zip
             csn_live/android-build/SHA256SUMS.txt
@@ -120,7 +120,7 @@ jobs:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('android-{0}', github.run_number) }}
           name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('CSN.Live Android build {0}', github.run_number) }}
           files: |
-            csn_live/android-build/csn-live-release.apk
+            csn_live/android-build/csn-live-release-arm64.apk
             csn_live/android-build/csn-live-release.aab
             csn_live/android-build/android-play-upload.zip
             csn_live/android-build/SHA256SUMS.txt
