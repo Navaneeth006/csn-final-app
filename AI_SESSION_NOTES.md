@@ -2,30 +2,36 @@
 
 Updated: 23 Dec 2026
 
-## Done
+## Live now (owner account)
 
-- Flutter app for Android + iOS with Firebase Auth, Firestore and Storage.
-- Test leftovers removed: no password card in the app, no debug demo sign-in, no
-  sample data seeding. Staff accounts are real Firebase users with role claims.
-- Firebase helper scripts read the project ID and API key from one file:
-  `csn_live/firebase_defines.json`. No old project ID is in the source.
-- Android upload key made (kept outside git in `dist/android-upload-key/`) and its
-  four values added as GitHub repository secrets.
-- GitHub workflows: Android signed build (APK + AAB + `android-play-upload.zip`),
-  iOS unsigned compile check (also packs `ios-store-upload.zip`), iOS signed IPA.
-- New public repo: `https://github.com/Navaneeth006/csn-final-app`.
+- Firebase project `csn-live-app-32bf0` (display `csn-live-app`) in
+  `cuesportsnetworklive@gmail.com`.
+- Firebase CLI on this PC is logged in as the owner account.
+- Android app, iOS app `com.csnlive.app` and Default Web App registered; upload
+  key SHA-1/SHA-256 added to the Android app.
+- Firestore `(default)` in `asia-south1`; Firestore rules deployed.
+- Email/Password sign-in enabled with `firebase deploy --only auth`.
+- Three staff users with claims, two clubs, three events created; sign-in verified.
+- `firebase_defines.json` and `.firebaserc` point to the owner project.
 
 ## Waiting
 
-- Owner's new Firebase project (Cue Sports account) and Blaze billing
-  (24 Dec 2026). Then fill `firebase_defines.json`, run the scripts, deploy rules,
-  and publish the release.
+- Blaze billing on `csn-live-app-32bf0` (owner change on 24 Dec 2026), then
+  Storage "Get Started" + `firebase deploy --only storage`. Image uploads need
+  Storage; the rest of the app works now.
 - Paid Apple Developer Program for a signed `.ipa`.
-- Real phone tests (`csn_live/docs/DEVICE_TEST_PLAN.md`).
+
+## Done earlier
+
+- App cleanup: no password card, no demo sign-in, no sample data in the app.
+- Android upload key in `dist/android-upload-key/` (ignored) and in GitHub secrets.
+- GitHub workflows: Android signed build (APK + AAB + `android-play-upload.zip`),
+  iOS compile check (packs `ios-store-upload.zip`), iOS signed IPA.
+- Repo: `https://github.com/Navaneeth006/csn-final-app`.
 
 ## Rules
 
 - Never commit keys, keystores, `key.properties`, service-account JSON, profiles or
   passwords. `dist/` and `seed-accounts.local.json` are ignored.
-- Do not touch the website Firebase project (`csnliveweb`).
+- Do not touch the website project `csnliveweb`.
 - Do not publish an APK/AAB built with empty Firebase values.

@@ -1,9 +1,10 @@
 {
-  "CSN_FB_API_KEY": "",
-  "CSN_FB_IOS_API_KEY": "",
-  "CSN_FB_SENDER_ID": "",
-  "CSN_FB_PROJECT_ID": "",
-  "CSN_FB_STORAGE_BUCKET": "",
-  "CSN_FB_ANDROID_APP_ID": "",
-  "CSN_FB_IOS_APP_ID": ""
+  "CSN_FB_API_KEY": "AIzaSyCtDPD_VIjyuiAVm9P2lAaBr4BYLTkzk6k",
+  "CSN_FB_IOS_API_KEY": "AIzaSyAbAsqVYxIXyrPhxOX2K4VCwnckKzTthw8",
+  "CSN_FB_WEB_API_KEY": "AIzaSyAswXfFeemAkT2OgRjC-CR_VQugdrMHFdc",
+  "CSN_FB_SENDER_ID": "888824662252",
+  "CSN_FB_PROJECT_ID": "csn-live-app-32bf0",
+  "CSN_FB_STORAGE_BUCKET": "csn-live-app-32bf0.firebasestorage.app",
+  "CSN_FB_ANDROID_APP_ID": "1:888824662252:android:1c28446206ee6985623dc9",
+  "CSN_FB_IOS_APP_ID": "1:888824662252:ios:fed201332eade177623dc9"
 }

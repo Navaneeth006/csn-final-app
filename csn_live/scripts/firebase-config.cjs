@@ -10,7 +10,12 @@ function loadFirebaseConfig({ requireApiKey = false } = {}) {
     defines = JSON.parse(fs.readFileSync(file, 'utf8'));
   }
   const project = (process.env.CSN_FB_PROJECT_ID || defines.CSN_FB_PROJECT_ID || '').trim();
-  const apiKey = (process.env.CSN_FB_API_KEY || defines.CSN_FB_API_KEY || '').trim();
+  const apiKey = (
+    process.env.CSN_FB_API_KEY ||
+    defines.CSN_FB_WEB_API_KEY ||
+    defines.CSN_FB_API_KEY ||
+    ''
+  ).trim();
   if (!project) {
     throw new Error('Set CSN_FB_PROJECT_ID in csn_live/firebase_defines.json first.');
   }

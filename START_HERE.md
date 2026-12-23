@@ -1,10 +1,8 @@
 # CSN.Live — start here
 
-Read these in this order:
-
 | File | What it gives you |
 | --- | --- |
-| `csn_live/FIREBASE_SETUP.md` | The new owner Firebase project steps and helper scripts. |
+| `csn_live/FIREBASE_SETUP.md` | Owner project `csn-live-app-32bf0`: what is done, Blaze/Storage steps, scripts. |
 | `csn_live/docs/PLAY_UPLOAD_STEPS.md` | What is in the Play Store zip and how to upload it. |
 | `csn_live/docs/STORE_RELEASE_CHECKLIST.md` | Play and App Store tasks, limits and facts. |
 | `csn_live/docs/RUN_ON_MAC.md` | How to run the app on an iPhone. |
@@ -12,9 +10,10 @@ Read these in this order:
 
 ## Current state
 
-- The owner's new Firebase project is waiting for the owner (billing changes on
-  24 Dec 2026). Until then `csn_live/firebase_defines.json` is empty and no store
-  build can sign in. Do not publish a store build yet.
+- Backend: owner project `csn-live-app-32bf0` (account
+  `cuesportsnetworklive@gmail.com`). Auth, Firestore, rules, staff accounts and
+  starter data are live. Cloud Storage waits for Blaze billing (billing change on
+  24 Dec 2026).
 - Android signing key, GitHub Actions and store packaging are ready.
 - No signed iOS `.ipa` yet: it needs the paid Apple Developer Program.
 - The app has not been tested on a real phone yet. See
