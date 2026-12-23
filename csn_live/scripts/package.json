@@ -1,0 +1,11 @@
+{
+  "name": "csn-live-firebase-admin-tools",
+  "private": true,
+  "description": "One-time CSN.Live Firebase account role assignment utility.",
+  "scripts": {
+    "set-role": "node set-user-role.cjs"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}

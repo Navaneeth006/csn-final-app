@@ -1,0 +1,234 @@
+package com.csnlive.csn_live
+
+import android.content.Context
+import android.net.Uri
+import android.util.Log
+import android.view.View
+import android.widget.FrameLayout
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.StandardMessageCodec
+import io.flutter.plugin.platform.PlatformView
+import io.flutter.plugin.platform.PlatformViewFactory
+import org.videolan.libvlc.LibVLC
+import org.videolan.libvlc.Media
+import org.videolan.libvlc.MediaPlayer
+import org.videolan.libvlc.util.VLCVideoLayout
+
+internal class RtspPlayerFactory(private val messenger: BinaryMessenger) :
+    PlatformViewFactory(StandardMessageCodec.INSTANCE) {
+    override fun create(context: Context, viewId: Int, args: Any?): PlatformView =
+        RtspPlayerPlatformView(context, messenger, viewId)
+}
+
+private class RtspPlayerPlatformView(
+    context: Context,
+    messenger: BinaryMessenger,
+    viewId: Int,
+) : PlatformView, MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
+    private val id = viewId
+    private val videoLayout = VLCVideoLayout(context)
+    private val root = FrameLayout(context).apply {
+        setBackgroundColor(android.graphics.Color.BLACK)
+        addView(videoLayout, FrameLayout.LayoutParams(-1, -1))
+    }
+    private val methodChannel = MethodChannel(messenger, "csn_live/player/$id")
+    private val eventChannel = EventChannel(messenger, "csn_live/events/$id")
+    private var eventSink: EventChannel.EventSink? = null
+    private var libVlc: LibVLC? = null
+    private var player: MediaPlayer? = null
+    private var lastRecordPath: String? = null
+
+    init {
+        methodChannel.setMethodCallHandler(this)
+        eventChannel.setStreamHandler(this)
+        createPlayer()
+    }
+
+    private fun createPlayer() {
+        val retainedPlayer = VlcRecordingRuntime.player
+        val retainedVlc = VlcRecordingRuntime.libVlc
+        if (VlcRecordingRuntime.recording && retainedPlayer != null && retainedVlc != null) {
+            player = retainedPlayer
+            libVlc = retainedVlc
+            retainedPlayer.setEventListener { event -> onVlcEvent(retainedPlayer, event) }
+            retainedPlayer.attachViews(videoLayout, null, false, false)
+            VlcRecordingRuntime.listener = { event -> emit(event["type"] as String, *event.filterKeys { it != "type" }.map { it.key to it.value }.toTypedArray()) }
+            return
+        }
+        // Keep LibVLC's normal RTSP negotiation for the first attempt, as the
+        // official Android player does. The Dart side may retry with TCP.
+        val vlc = LibVLC(root.context, arrayListOf("--verbose=2"))
+        val mediaPlayer = MediaPlayer(vlc)
+        mediaPlayer.setEventListener { event -> onVlcEvent(mediaPlayer, event) }
+        mediaPlayer.attachViews(videoLayout, null, false, false)
+        libVlc = vlc
+        player = mediaPlayer
+        VlcRecordingRuntime.player = mediaPlayer
+        VlcRecordingRuntime.libVlc = vlc
+        VlcRecordingRuntime.listener = { event -> emit(event["type"] as String, *event.filterKeys { it != "type" }.map { it.key to it.value }.toTypedArray()) }
+    }
+
+    private fun onVlcEvent(mediaPlayer: MediaPlayer, event: MediaPlayer.Event) {
+        val payload = when (event.type) {
+            MediaPlayer.Event.Opening -> mapOf("type" to "opening")
+            MediaPlayer.Event.Buffering -> mapOf("type" to "buffering", "percent" to event.buffering)
+            MediaPlayer.Event.Playing -> {
+                val track = mediaPlayer.currentVideoTrack
+                mapOf("type" to "playing", "width" to (track?.width ?: 0), "height" to (track?.height ?: 0))
+            }
+            MediaPlayer.Event.EncounteredError -> {
+                Log.e(TAG, "LibVLC reported an RTSP playback error")
+                mapOf("type" to "error", "message" to "LibVLC could not open the RTSP stream. Check the camera address, login, and network.")
+            }
+            MediaPlayer.Event.RecordChanged -> {
+                lastRecordPath = event.recordPath?.takeIf { it.isNotBlank() } ?: lastRecordPath
+                VlcRecordingRuntime.lastPath = lastRecordPath
+                VlcRecordingRuntime.recording = event.recording
+                mapOf("type" to "recording", "active" to event.recording, "path" to lastRecordPath)
+            }
+            MediaPlayer.Event.EndReached -> mapOf("type" to "ended")
+            else -> return
+        }
+        VlcRecordingRuntime.listener?.invoke(payload)
+        emit(payload["type"] as String, *payload.filterKeys { it != "type" }.map { it.key to it.value }.toTypedArray())
+    }
+
+    private fun emit(type: String, vararg fields: Pair<String, Any?>) {
+        val event = mutableMapOf<String, Any?>("type" to type)
+        fields.forEach { (key, value) -> event[key] = value }
+        root.post { eventSink?.success(event) }
+    }
+
+    override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        val mediaPlayer = player
+        when (call.method) {
+            "connect" -> {
+                val url = call.argument<String>("url")?.trim()
+                val forceTcp = call.argument<Boolean>("forceTcp") ?: false
+                if (url.isNullOrBlank() || mediaPlayer == null || libVlc == null) {
+                    result.error("bad_request", "A camera address is required.", null)
+                    return
+                }
+                try {
+                    mediaPlayer.stop()
+                    val media = Media(libVlc!!, Uri.parse(url))
+                    media.setHWDecoderEnabled(true, false)
+                    media.addOption(":network-caching=700")
+                    if (forceTcp) media.addOption(":rtsp-tcp")
+                    mediaPlayer.media = media
+                    media.release()
+                    mediaPlayer.play()
+                    emit("connecting", "transport" to if (forceTcp) "tcp" else "auto")
+                    result.success(true)
+                } catch (error: Exception) {
+                    Log.e(TAG, "Failed to start LibVLC stream", error)
+                    result.error("connect_failed", error.localizedMessage, null)
+                }
+            }
+            "startRecording" -> {
+                val directory = call.argument<String>("directory")
+                if (mediaPlayer == null || directory.isNullOrBlank()) {
+                    result.error("bad_request", "Recording folder is unavailable.", null)
+                    return
+                }
+                try {
+                    lastRecordPath = null
+                    VlcRecordingRuntime.lastPath = null
+                    val started = mediaPlayer.record(directory)
+                    VlcRecordingRuntime.recording = started
+                    result.success(started)
+                } catch (error: Exception) {
+                    result.error("record_failed", error.localizedMessage, null)
+                }
+            }
+            "stopRecording" -> {
+                if (mediaPlayer == null) {
+                    result.success(lastRecordPath)
+                    return
+                }
+                try {
+                    val stopped = mediaPlayer.record(null)
+                    VlcRecordingRuntime.recording = false
+                    VlcRecordingRuntime.lastPath = lastRecordPath ?: VlcRecordingRuntime.lastPath
+                    VlcRecordingRuntime.listener?.invoke(mapOf("type" to "recording", "active" to false, "path" to lastRecordPath))
+                    result.success(lastRecordPath)
+                } catch (error: Exception) {
+                    result.error("record_stop_failed", error.localizedMessage, null)
+                }
+            }
+            "mute" -> {
+                mediaPlayer?.volume = if (call.argument<Boolean>("muted") == true) 0 else 100
+                result.success(true)
+            }
+            "disconnect" -> {
+                mediaPlayer?.stop()
+                emit("disconnected")
+                result.success(true)
+            }
+            else -> result.notImplemented()
+        }
+    }
+
+    override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+        eventSink = events
+    }
+
+    override fun onCancel(arguments: Any?) {
+        eventSink = null
+    }
+
+    override fun getView(): View = root
+
+    override fun dispose() {
+        methodChannel.setMethodCallHandler(null)
+        eventChannel.setStreamHandler(null)
+        try {
+            player?.detachViews()
+            if (!VlcRecordingRuntime.recording) {
+                player?.record(null)
+                player?.stop()
+                player?.release()
+                libVlc?.release()
+                if (VlcRecordingRuntime.player === player) {
+                    VlcRecordingRuntime.player = null
+                    VlcRecordingRuntime.libVlc = null
+                }
+            }
+            VlcRecordingRuntime.listener = null
+        } catch (error: Exception) {
+            Log.w(TAG, "Error while releasing player", error)
+        }
+        player = null
+        libVlc = null
+    }
+
+    companion object {
+        private const val TAG = "RtspStreamer"
+    }
+}
+
+internal object VlcRecordingRuntime {
+    @Volatile var player: MediaPlayer? = null
+    @Volatile var libVlc: LibVLC? = null
+    @Volatile var recording: Boolean = false
+    @Volatile var lastPath: String? = null
+    @Volatile var listener: ((Map<String, Any?>) -> Unit)? = null
+
+    @Synchronized
+    fun stopForService(): String? {
+        if (recording) {
+            try {
+                player?.record(null)
+            } catch (error: Exception) {
+                Log.e("RtspV3", "Could not stop background recording", error)
+            }
+        }
+        recording = false
+        return lastPath
+    }
+}
+
+

@@ -1,0 +1,23 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn() && request.auth.token.admin == true;
+    }
+
+    function ownsClub(clubId) {
+      return signedIn() && request.auth.token.clubId == clubId;
+    }
+
+    match /club-assets/{clubId}/{fileName=**} {
+      allow read: if true;
+      allow write: if (isAdmin() || ownsClub(clubId))
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+  }
+}

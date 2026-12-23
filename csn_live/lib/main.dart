@@ -1,0 +1,1484 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:gal/gal.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:video_player/video_player.dart';
+import 'package:ffmpeg_kit_flutter_new_video/ffmpeg_kit.dart';
+import 'package:ffmpeg_kit_flutter_new_video/return_code.dart';
+
+import 'camera_config.dart';
+import 'csn_live_app.dart';
+import 'csn_firebase_backend.dart';
+
+final _rootNavigatorKey = GlobalKey<NavigatorState>();
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await CsnFirebaseBackend.initialize();
+  runApp(const RtspStreamerApp());
+}
+
+class RtspStreamerApp extends StatelessWidget {
+  const RtspStreamerApp({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'CSN.Live',
+    navigatorKey: _rootNavigatorKey,
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.dark,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: const Color(0xFFE32636),
+        brightness: Brightness.dark,
+        surface: const Color(0xFF171717),
+      ),
+      scaffoldBackgroundColor: const Color(0xFF090909),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: Color(0xFF090909),
+        foregroundColor: Color(0xFFF5F5F5),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: const Color(0xFF171717),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: Color(0xFF343434)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: Color(0xFFE32636), width: 1.5),
+        ),
+      ),
+    ),
+    home: CsnLiveHome(
+      onRecordings: () {
+        _rootNavigatorKey.currentState?.push(
+          MaterialPageRoute(builder: (_) => const RecordingsPage()),
+        );
+      },
+      onScan: () async {
+        final navigator = _rootNavigatorKey.currentState;
+        if (navigator == null) return;
+        final config = await navigator.push<CameraConfig>(
+          MaterialPageRoute(builder: (_) => const QrScannerPage()),
+        );
+        if (config != null && _rootNavigatorKey.currentState != null) {
+          await _rootNavigatorKey.currentState!.push(
+            MaterialPageRoute(builder: (_) => CameraPage(config: config)),
+          );
+        }
+      },
+    ),
+  );
+}
+
+class StreamerHomePage extends StatefulWidget {
+  const StreamerHomePage({super.key});
+  @override
+  State<StreamerHomePage> createState() => _StreamerHomePageState();
+}
+
+class _StreamerHomePageState extends State<StreamerHomePage> {
+  static const _storage = FlutterSecureStorage();
+  final _urlController = TextEditingController();
+  final _overlayController = TextEditingController();
+  bool _openedScanner = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _overlayController.text =
+        'https://csnlive.ai.studio/scorebug/comp-yuvrock-707/1/broadcast-bar?pos=bottom-center&clock=1&meta=1';
+    unawaited(_loadLastAddress());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_openedScanner) {
+        _openedScanner = true;
+        unawaited(_scanAndOpen());
+      }
+    });
+  }
+
+  Future<void> _loadLastAddress() async {
+    try {
+      _urlController.text = await _storage.read(key: 'last_rtsp_address') ?? '';
+    } catch (_) {}
+  }
+
+  Future<void> _scanAndOpen() async {
+    final config = await Navigator.of(context).push<CameraConfig>(
+      MaterialPageRoute(builder: (_) => const QrScannerPage()),
+    );
+    if (config == null || !mounted) return;
+    await _openCamera(config);
+  }
+
+  Future<void> _openCamera(CameraConfig config) async {
+    if (!isStreamAddress(config.rtspUrl)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Enter a full camera link. RTSP, RTSPS, RTMP, RTMPS and HLS (http/https) work.',
+          ),
+        ),
+      );
+      return;
+    }
+    if (config.overlayUrl.trim().isNotEmpty) {
+      final overlayUri = Uri.tryParse(config.overlayUrl.trim());
+      if (overlayUri == null ||
+          overlayUri.host.isEmpty ||
+          !const {'http', 'https'}.contains(overlayUri.scheme.toLowerCase())) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'The OBS overlay must be a complete HTTP or HTTPS page link.',
+            ),
+          ),
+        );
+        return;
+      }
+    }
+    final normalized = config.rtspUrl.trim();
+    _urlController.text = normalized;
+    _overlayController.text = config.overlayUrl;
+    try {
+      await _storage.write(key: 'last_rtsp_address', value: normalized);
+    } catch (_) {}
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => CameraPage(
+          config: CameraConfig(
+            name: config.name,
+            rtspUrl: normalized,
+            overlayUrl: config.overlayUrl,
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _urlController.dispose();
+    _overlayController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const _BrandTitle(),
+      actions: [
+        IconButton(
+          tooltip: 'Camera setup',
+          onPressed: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const CameraSetupPage())),
+          icon: const Icon(Icons.settings_outlined, color: Color(0xFFE32636)),
+        ),
+        IconButton(
+          tooltip: 'Recordings',
+          onPressed: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const RecordingsPage())),
+          icon: const Icon(Icons.video_library_outlined),
+        ),
+      ],
+    ),
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 32),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(22),
+            decoration: BoxDecoration(
+              color: const Color(0xFF171717),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: const Color(0xFF303030)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Open a live camera',
+                  style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Scan the camera label, or paste its link. The phone and the camera must be on networks that can reach each other.',
+                  style: TextStyle(color: Color(0xFFAAAAAA), height: 1.45),
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: _scanAndOpen,
+                    icon: const Icon(Icons.qr_code_scanner_rounded),
+                    label: const Text('Scan camera QR'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFFE32636),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 22),
+                const Center(
+                  child: Text(
+                    'OR PASTE THE ADDRESS',
+                    style: TextStyle(
+                      color: Color(0xFF777777),
+                      fontSize: 11,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _urlController,
+                  keyboardType: TextInputType.url,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  decoration: const InputDecoration(
+                    labelText: 'Camera stream link',
+                    hintText: 'rtsp://192.168.1.20:554/stream',
+                    helperText:
+                        'RTSP, RTMP, and HLS (http/https .m3u8) links work.',
+                    prefixIcon: Icon(Icons.link_rounded),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _overlayController,
+                  keyboardType: TextInputType.url,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  decoration: const InputDecoration(
+                    labelText: 'OBS browser overlay URL (optional)',
+                    hintText: 'https://…',
+                    prefixIcon: Icon(Icons.layers_outlined),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () => _openCamera(
+                      CameraConfig(
+                        name: 'Camera',
+                        rtspUrl: _urlController.text,
+                        overlayUrl: _overlayController.text.trim(),
+                      ),
+                    ),
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: const Text('Open live feed'),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 15),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          const _InfoPanel(
+            icon: Icons.shield_outlined,
+            text:
+                'The camera address is stored securely on this phone. This app connects directly to the camera; it does not use a cloud relay.',
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class CameraPage extends StatefulWidget {
+  const CameraPage({super.key, required this.config});
+  final CameraConfig config;
+  @override
+  State<CameraPage> createState() => _CameraPageState();
+}
+
+class _CameraPageState extends State<CameraPage> {
+  final _playerKey = GlobalKey<RtspPlayerViewState>();
+  final _overlayKey = GlobalKey<BrowserOverlayState>();
+  static const _service = MethodChannel('csn_live/recording_service');
+  bool _live = false, _recording = false, _muted = false, _saving = false;
+  double _ratio = 16 / 9;
+  double _videoWidth = 0;
+  late double _overlayScale;
+  late bool _watermarkEnabled;
+  DateTime? _startedAt;
+  Directory? _session;
+  Timer? _timer;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _overlayScale = widget.config.overlayScale.clamp(.35, 1.0);
+    _watermarkEnabled = widget.config.watermarkEnabled;
+  }
+
+  Future<void> _showOverlaySize() async {
+    var value = _overlayScale;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF191919),
+      builder: (context) => StatefulBuilder(
+        builder: (context, updateSheet) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 30),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Overlay size',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  Text('${(value * 100).round()}%'),
+                ],
+              ),
+              Slider(
+                value: value,
+                min: .35,
+                max: 1,
+                divisions: 13,
+                activeColor: const Color(0xFFE32636),
+                onChanged: (v) {
+                  value = v;
+                  updateSheet(() {});
+                  if (mounted) setState(() => _overlayScale = v);
+                },
+              ),
+              const Text(
+                'The saved recording uses this same size.',
+                style: TextStyle(color: Colors.white60),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _onPlayerEvent(Map<dynamic, dynamic> event) {
+    if (!mounted) return;
+    final stoppedByNative =
+        event['type'] == 'recording' && event['active'] != true && _recording;
+    setState(() {
+      switch (event['type']) {
+        case 'connecting':
+          _live = false;
+          _error = null;
+          break;
+        case 'playing':
+          _live = true;
+          _error = null;
+          final w = (event['width'] as num?)?.toDouble() ?? 0;
+          final h = (event['height'] as num?)?.toDouble() ?? 0;
+          if (w > 0) _videoWidth = w;
+          if (w > 0 && h > 0) _ratio = w / h;
+          break;
+        case 'recording':
+          _recording = event['active'] == true;
+          break;
+        case 'error':
+          _live = false;
+          _error = event['message'] as String? ?? 'Camera stream error.';
+          break;
+        case 'disconnected':
+          _live = false;
+          break;
+      }
+    });
+    if (stoppedByNative) {
+      scheduleMicrotask(() {
+        if (_session != null && _startedAt != null) {
+          unawaited(_finishRecording());
+        }
+      });
+    }
+  }
+
+  Future<void> _toggleRecording() async {
+    if (_recording) return _finishRecording();
+    if (!_live) {
+      setState(
+        () => _error = 'Wait for the camera to connect before recording.',
+      );
+      return;
+    }
+    try {
+      final docs = await getApplicationDocumentsDirectory();
+      final session = Directory(
+        '${docs.path}/recordings/session_${DateTime.now().millisecondsSinceEpoch}',
+      );
+      final cameraDir = Directory('${session.path}/camera');
+      await cameraDir.create(recursive: true);
+      final ok =
+          await _playerKey.currentState?.startRecording(cameraDir.path) ??
+          false;
+      if (!ok) throw StateError('LibVLC could not start camera recording.');
+      if (widget.config.overlayUrl.isNotEmpty) {
+        await _overlayKey.currentState?.startCapture(session.path);
+      }
+      if (Platform.isAndroid) {
+        await _service.invokeMethod<bool>('start', {'directory': session.path});
+      }
+      if (!mounted) return;
+      setState(() {
+        _session = session;
+        _recording = true;
+        _startedAt = DateTime.now();
+        _error = null;
+      });
+      _timer?.cancel();
+      _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted || _startedAt == null) return;
+        if (DateTime.now().difference(_startedAt!) >=
+            const Duration(minutes: 60)) {
+          unawaited(_finishRecording());
+        } else {
+          setState(() {});
+        }
+      });
+    } catch (e) {
+      await _playerKey.currentState?.stopRecording();
+      if (Platform.isAndroid) {
+        try {
+          await _service.invokeMethod<void>('stop');
+        } catch (_) {}
+      }
+      if (mounted) setState(() => _error = 'Could not start recording: $e');
+    }
+  }
+
+  Future<void> _finishRecording() async {
+    if (_saving || _session == null || (!_recording && _startedAt == null)) {
+      return;
+    }
+    _saving = true;
+    _timer?.cancel();
+    try {
+      final session = _session;
+      if (session == null) throw StateError('Recording folder is missing.');
+      await _playerKey.currentState?.stopRecording();
+      if (Platform.isAndroid) {
+        try {
+          await _service.invokeMethod<void>('stop');
+        } catch (_) {}
+      }
+      final frameCount = await _overlayKey.currentState?.stopCapture() ?? 0;
+      final cameraDir = Directory('${session.path}/camera');
+      final sources = cameraDir.existsSync()
+          ? cameraDir.listSync().whereType<File>().toList()
+          : <File>[];
+      sources.sort(
+        (a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()),
+      );
+      if (sources.isEmpty) {
+        throw StateError('LibVLC did not create a camera recording file.');
+      }
+      final source = sources.first;
+      final output =
+          '${session.path}/CSNLive_${DateTime.now().millisecondsSinceEpoch}.mp4';
+      final hasFrames =
+          frameCount > 0 &&
+          File('${session.path}/frame_000000.png').existsSync();
+      String? watermarkPath;
+      if (_watermarkEnabled) {
+        final watermark = await rootBundle.load('assets/csn_live_logo.png');
+        final file = File('${session.path}/csn_live_watermark.png');
+        await file.writeAsBytes(watermark.buffer.asUint8List(), flush: true);
+        watermarkPath = file.path;
+      }
+      final scale = _overlayScale.toStringAsFixed(2);
+      // The preview scales the overlay view, which spans the camera picture, so
+      // the recording sizes the overlay to the same fraction of the camera's own
+      // width instead of a fraction of the captured overlay frame.
+      final overlayWidth = (_videoWidth * _overlayScale / 2).floor() * 2;
+      final filters = <String>[];
+      var inputIndex = 1;
+      if (hasFrames) {
+        filters.add(
+          overlayWidth >= 2
+              ? '[$inputIndex:v]scale=w=$overlayWidth:h=-2[obs]'
+              : '[$inputIndex:v]scale=iw*$scale:ih*$scale[obs]',
+        );
+        filters.add(
+          '[0:v][obs]overlay=(main_w-overlay_w)/2:main_h-overlay_h:format=auto[base]',
+        );
+        inputIndex++;
+      } else {
+        filters.add('[0:v]null[base]');
+      }
+      if (watermarkPath != null) {
+        filters.add('[$inputIndex:v]scale=240:-1[brand]');
+        filters.add(
+          '[base][brand]overlay=main_w-overlay_w-24:24:format=auto[vout]',
+        );
+      } else {
+        filters.add('[base]null[vout]');
+      }
+      final args = <String>['-y', '-i', source.path];
+      if (hasFrames) {
+        args.addAll([
+          '-framerate',
+          '1',
+          '-start_number',
+          '0',
+          '-i',
+          '${session.path}/frame_%06d.png',
+        ]);
+      }
+      if (watermarkPath != null) args.addAll(['-i', watermarkPath]);
+      args.addAll([
+        '-filter_complex',
+        filters.join(';'),
+        '-map',
+        '[vout]',
+        '-map',
+        '0:a?',
+        '-c:v',
+        'mpeg4',
+        '-q:v',
+        '4',
+        '-c:a',
+        'aac',
+        '-b:a',
+        '128k',
+        '-shortest',
+        '-movflags',
+        '+faststart',
+        output,
+      ]);
+      final ffmpeg = await FFmpegKit.executeWithArguments(args);
+      if (!ReturnCode.isSuccess(await ffmpeg.getReturnCode())) {
+        throw StateError('Could not compose the camera and overlay video.');
+      }
+      await Gal.putVideo(output, album: 'CSN.Live');
+      if (mounted) {
+        setState(() {
+          _recording = false;
+          _startedAt = null;
+          _error = null;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Recording saved to this device.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _recording = false;
+          _startedAt = null;
+          _error =
+              'Recording stopped, but the video could not be finalized: $e';
+        });
+      }
+    } finally {
+      _saving = false;
+    }
+  }
+
+  String _elapsed() {
+    final start = _startedAt;
+    if (start == null) return '';
+    final d = DateTime.now().difference(start);
+    return '${d.inMinutes.toString().padLeft(2, '0')}:${(d.inSeconds % 60).toString().padLeft(2, '0')} / 60:00';
+  }
+
+  Future<void> _toggleMute() async {
+    final next = !_muted;
+    await _playerKey.currentState?.setMuted(next);
+    if (mounted) setState(() => _muted = next);
+  }
+
+  Future<void> _disconnect() async {
+    await _playerKey.currentState?.disconnect();
+    if (mounted) setState(() => _live = false);
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    if (_recording) unawaited(_finishRecording());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.black,
+    body: Stack(
+      fit: StackFit.expand,
+      children: [
+        Center(
+          child: AspectRatio(
+            aspectRatio: _ratio,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                RtspPlayerView(
+                  key: _playerKey,
+                  address: widget.config.rtspUrl,
+                  onEvent: _onPlayerEvent,
+                ),
+                if (widget.config.overlayUrl.isNotEmpty)
+                  IgnorePointer(
+                    child: Transform.scale(
+                      scale: _overlayScale,
+                      alignment: Alignment.bottomCenter,
+                      child: BrowserOverlay(
+                        key: _overlayKey,
+                        url: widget.config.overlayUrl,
+                      ),
+                    ),
+                  ),
+                if (_watermarkEnabled)
+                  Positioned(
+                    top: 10,
+                    right: 10,
+                    child: IgnorePointer(
+                      child: Image.asset(
+                        'assets/csn_live_logo.png',
+                        width: 72,
+                        height: 42,
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (!_live && widget.config.overlayUrl.isEmpty)
+          Center(
+            child: Text(
+              _error ?? 'Connecting to ${widget.config.name}…',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white70),
+            ),
+          ),
+        SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    _LiveBadge(live: _live, recording: _recording),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        widget.config.name,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (widget.config.overlayUrl.isNotEmpty && !_recording)
+                      IconButton.filledTonal(
+                        tooltip: 'Resize overlay',
+                        onPressed: _showOverlaySize,
+                        icon: const Icon(Icons.open_in_full_rounded),
+                      ),
+                    if (_recording)
+                      Text(
+                        _elapsed(),
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                    if (!_recording)
+                      IconButton.filledTonal(
+                        onPressed: _toggleMute,
+                        tooltip: _muted ? 'Unmute' : 'Mute',
+                        icon: Icon(_muted ? Icons.volume_off : Icons.volume_up),
+                      ),
+                    if (!_recording)
+                      IconButton.filledTonal(
+                        onPressed: _disconnect,
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                  ],
+                ),
+                if (_error != null) _ErrorPanel(message: _error!),
+                FilledButton.icon(
+                  onPressed: _recording
+                      ? _finishRecording
+                      : (_live ? _toggleRecording : null),
+                  icon: Icon(
+                    _recording
+                        ? Icons.stop_rounded
+                        : Icons.fiber_manual_record_rounded,
+                  ),
+                  label: Text(
+                    _recording
+                        ? (_saving ? 'Saving…' : 'Stop and save')
+                        : 'Record video',
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFE32636),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class BrowserOverlay extends StatefulWidget {
+  const BrowserOverlay({super.key, required this.url});
+  final String url;
+  @override
+  State<BrowserOverlay> createState() => BrowserOverlayState();
+}
+
+class BrowserOverlayState extends State<BrowserOverlay> {
+  MethodChannel? _methods;
+  StreamSubscription<dynamic>? _subscription;
+  int _frames = 0;
+  Future<void> _created(int id) async {
+    _methods = MethodChannel('csn_live/overlay/$id');
+    _subscription = EventChannel('csn_live/overlay_events/$id')
+        .receiveBroadcastStream()
+        .listen((e) {
+          if (e is Map && e['type'] == 'captureError' && mounted) {
+            setState(() {});
+          }
+        });
+    await _methods?.invokeMethod<bool>('load', {'url': widget.url});
+  }
+
+  Future<void> startCapture(String directory) async {
+    _frames = 0;
+    await _methods?.invokeMethod<bool>('startCapture', {
+      'directory': directory,
+    });
+  }
+
+  Future<int> stopCapture() async {
+    final result = await _methods?.invokeMapMethod<String, dynamic>(
+      'stopCapture',
+    );
+    _frames = (result?['count'] as num?)?.toInt() ?? 0;
+    return _frames;
+  }
+
+  @override
+  void dispose() {
+    unawaited(_subscription?.cancel());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (Platform.isAndroid) {
+      return AndroidView(
+        viewType: 'csn_live/browser_overlay',
+        onPlatformViewCreated: _created,
+        creationParamsCodec: const StandardMessageCodec(),
+      );
+    }
+    return UiKitView(
+      viewType: 'csn_live/browser_overlay',
+      onPlatformViewCreated: _created,
+      creationParamsCodec: const StandardMessageCodec(),
+    );
+  }
+}
+
+class RecordingsPage extends StatefulWidget {
+  const RecordingsPage({super.key});
+  @override
+  State<RecordingsPage> createState() => _RecordingsPageState();
+}
+
+class _RecordingsPageState extends State<RecordingsPage> {
+  late Future<List<File>> _files;
+
+  @override
+  void initState() {
+    super.initState();
+    _files = _loadFiles();
+  }
+
+  Future<List<File>> _loadFiles() async {
+    final documents = await getApplicationDocumentsDirectory();
+    final folder = Directory(
+      '${documents.path}${Platform.pathSeparator}recordings',
+    );
+    if (!await folder.exists()) return const [];
+    final files = await folder
+        .list(recursive: true)
+        .where(
+          (entity) =>
+              entity is File && entity.path.toLowerCase().endsWith('.mp4'),
+        )
+        .cast<File>()
+        .toList();
+    files.sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
+    return files;
+  }
+
+  void _refresh() => setState(() => _files = _loadFiles());
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Recordings'),
+      actions: [
+        IconButton(onPressed: _refresh, icon: const Icon(Icons.refresh)),
+      ],
+    ),
+    body: FutureBuilder<List<File>>(
+      future: _files,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(
+            child: CircularProgressIndicator(color: Color(0xFFE32636)),
+          );
+        }
+        final files = snapshot.data ?? const <File>[];
+        if (files.isEmpty) {
+          return const Center(
+            child: Text(
+              'Your saved camera + overlay videos will appear here.',
+              textAlign: TextAlign.center,
+            ),
+          );
+        }
+        return ListView.builder(
+          itemCount: files.length,
+          itemBuilder: (context, index) {
+            final file = files[index];
+            final stat = file.statSync();
+            return ListTile(
+              leading: const CircleAvatar(
+                backgroundColor: Color(0xFF2B1113),
+                child: Icon(Icons.play_arrow_rounded, color: Color(0xFFE32636)),
+              ),
+              title: Text(file.uri.pathSegments.last),
+              subtitle: Text(
+                '${stat.modified.toLocal()} · ${(stat.size / 1048576).toStringAsFixed(1)} MB',
+              ),
+              onTap: () async {
+                await Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => RecordingPlayerPage(file: file),
+                  ),
+                );
+                _refresh();
+              },
+            );
+          },
+        );
+      },
+    ),
+  );
+}
+
+class RecordingPlayerPage extends StatefulWidget {
+  const RecordingPlayerPage({super.key, required this.file});
+  final File file;
+  @override
+  State<RecordingPlayerPage> createState() => _RecordingPlayerPageState();
+}
+
+class _RecordingPlayerPageState extends State<RecordingPlayerPage> {
+  late final VideoPlayerController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = VideoPlayerController.file(widget.file)
+      ..initialize().then((_) {
+        if (mounted) setState(() {});
+      });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Saved recording')),
+    body: Center(
+      child: _controller.value.isInitialized
+          ? AspectRatio(
+              aspectRatio: _controller.value.aspectRatio,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  VideoPlayer(_controller),
+                  IconButton.filled(
+                    onPressed: () => setState(
+                      () => _controller.value.isPlaying
+                          ? _controller.pause()
+                          : _controller.play(),
+                    ),
+                    icon: Icon(
+                      _controller.value.isPlaying
+                          ? Icons.pause
+                          : Icons.play_arrow,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          : const CircularProgressIndicator(color: Color(0xFFE32636)),
+    ),
+  );
+}
+
+class RtspPlayerView extends StatefulWidget {
+  const RtspPlayerView({
+    super.key,
+    required this.address,
+    required this.onEvent,
+  });
+  final String address;
+  final ValueChanged<Map<dynamic, dynamic>> onEvent;
+  @override
+  State<RtspPlayerView> createState() => RtspPlayerViewState();
+}
+
+class RtspPlayerViewState extends State<RtspPlayerView> {
+  MethodChannel? _methods;
+  StreamSubscription<dynamic>? _events;
+  Timer? _fallbackTimer;
+  int _attempt = 0;
+  bool _playing = false, _recording = false;
+
+  void _onCreated(int id) {
+    _methods = MethodChannel('csn_live/player/$id');
+    _events = EventChannel('csn_live/events/$id')
+        .receiveBroadcastStream()
+        .listen(
+          _handleEvent,
+          onError: (Object error) =>
+              widget.onEvent({'type': 'error', 'message': '$error'}),
+        );
+    unawaited(_connect(forceTcp: false));
+  }
+
+  Future<void> _connect({required bool forceTcp}) async {
+    _fallbackTimer?.cancel();
+    _attempt = forceTcp ? 1 : 0;
+    _playing = false;
+    try {
+      await _methods?.invokeMethod<bool>('connect', {
+        'url': widget.address,
+        'forceTcp': forceTcp,
+      });
+    } on PlatformException catch (error) {
+      if (!forceTcp) {
+        await _connect(forceTcp: true);
+      } else {
+        widget.onEvent({
+          'type': 'error',
+          'message': error.message ?? error.code,
+        });
+      }
+    }
+    _fallbackTimer = Timer(const Duration(seconds: 9), () {
+      if (!_playing && _attempt == 0 && mounted) {
+        unawaited(_connect(forceTcp: true));
+      } else if (!_playing && mounted) {
+        widget.onEvent({
+          'type': 'error',
+          'message':
+              'No video arrived after LibVLC tried the default RTSP transport and RTSP/TCP.',
+        });
+      }
+    });
+  }
+
+  void _handleEvent(dynamic value) {
+    if (value is! Map) return;
+    final event = Map<dynamic, dynamic>.from(value);
+    if (event['type'] == 'playing') {
+      _playing = true;
+      _fallbackTimer?.cancel();
+    }
+    if (event['type'] == 'recording') _recording = event['active'] == true;
+    if (event['type'] == 'error' && _attempt == 0 && mounted) {
+      unawaited(_connect(forceTcp: true));
+      return;
+    }
+    widget.onEvent(event);
+  }
+
+  Future<bool> startRecording(String directory) async {
+    final result =
+        await _methods?.invokeMethod<bool>('startRecording', {
+          'directory': directory,
+        }) ??
+        false;
+    _recording = result;
+    return result;
+  }
+
+  Future<String?> stopRecording() async {
+    final result = await _methods?.invokeMethod<String>('stopRecording');
+    _recording = false;
+    return result;
+  }
+
+  Future<void> setMuted(bool muted) =>
+      _methods?.invokeMethod<void>('mute', {'muted': muted}) ?? Future.value();
+  Future<void> disconnect() async {
+    _fallbackTimer?.cancel();
+    await _methods?.invokeMethod<void>('disconnect');
+  }
+
+  Future<void> reconnect() => _connect(forceTcp: false);
+
+  @override
+  void dispose() {
+    _fallbackTimer?.cancel();
+    unawaited(_events?.cancel());
+    if (_recording) {
+      unawaited(stopRecording());
+    }
+    unawaited(_methods?.invokeMethod<void>('disconnect'));
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const viewType = 'csn_live/native_player';
+    if (Platform.isAndroid) {
+      return AndroidView(
+        viewType: viewType,
+        onPlatformViewCreated: _onCreated,
+        creationParamsCodec: const StandardMessageCodec(),
+      );
+    }
+    if (Platform.isIOS) {
+      return UiKitView(
+        viewType: viewType,
+        onPlatformViewCreated: _onCreated,
+        creationParamsCodec: const StandardMessageCodec(),
+      );
+    }
+    return const ColoredBox(
+      color: Colors.black,
+      child: Center(child: Text('CSN.Live supports Android and iOS.')),
+    );
+  }
+}
+
+class QrScannerPage extends StatefulWidget {
+  const QrScannerPage({super.key});
+  @override
+  State<QrScannerPage> createState() => _QrScannerPageState();
+}
+
+class _QrScannerPageState extends State<QrScannerPage> {
+  bool _handled = false;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Scan camera QR')),
+    body: Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        children: [
+          const Text(
+            'Point the phone at a camera label. The live feed opens as soon as the link is read.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Color(0xFFAAAAAA)),
+          ),
+          const SizedBox(height: 18),
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: MobileScanner(
+                onDetect: (capture) {
+                  if (_handled || capture.barcodes.isEmpty) return;
+                  final value = capture.barcodes.first.rawValue?.trim();
+                  final config = value == null
+                      ? null
+                      : CameraConfig.decodeQr(value);
+                  if (config == null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'This QR has no camera link. Use a CSN.Live camera label.',
+                        ),
+                      ),
+                    );
+                    return;
+                  }
+                  _handled = true;
+                  Navigator.of(context).pop(config);
+                },
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'The camera permission is used for QR scanning.',
+            style: TextStyle(color: Color(0xFF777777), fontSize: 12),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class CameraSetupPage extends StatefulWidget {
+  const CameraSetupPage({super.key});
+  @override
+  State<CameraSetupPage> createState() => _CameraSetupPageState();
+}
+
+class _CameraSetupPageState extends State<CameraSetupPage> {
+  final _name = TextEditingController(),
+      _address = TextEditingController(),
+      _overlay = TextEditingController();
+  final _qrKey = GlobalKey();
+  String? _qrValue, _error;
+  bool _watermark = true;
+  @override
+  void initState() {
+    super.initState();
+    _overlay.text =
+        'https://csnlive.ai.studio/scorebug/comp-yuvrock-707/1/broadcast-bar?pos=bottom-center&clock=1&meta=1';
+  }
+
+  void _generate() {
+    if (_name.text.trim().isEmpty || !isStreamAddress(_address.text)) {
+      setState(
+        () => _error =
+            'Enter a camera name and a full link (rtsp, rtmp, or http/https).',
+      );
+      return;
+    }
+    final overlayText = _overlay.text.trim();
+    final overlayUri = overlayText.isEmpty ? null : Uri.tryParse(overlayText);
+    if (overlayText.isNotEmpty &&
+        (overlayUri == null ||
+            overlayUri.host.isEmpty ||
+            !const {
+              'http',
+              'https',
+            }.contains(overlayUri.scheme.toLowerCase()))) {
+      setState(
+        () => _error =
+            'The OBS browser overlay must be a complete http:// or https:// link.',
+      );
+      return;
+    }
+    setState(() {
+      _qrValue = CameraConfig(
+        name: _name.text.trim(),
+        rtspUrl: _address.text.trim(),
+        overlayUrl: overlayText,
+        watermarkEnabled: _watermark,
+      ).encodeQr();
+      _error = null;
+    });
+  }
+
+  Future<void> _shareQr() async {
+    try {
+      final boundary =
+          _qrKey.currentContext!.findRenderObject() as RenderRepaintBoundary;
+      final image = await boundary.toImage(pixelRatio: 3);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (data == null) throw StateError('Could not render QR image.');
+      final bytes = data.buffer.asUint8List();
+      final name =
+          '${_name.text.trim().replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_')}_camera_qr.png';
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile.fromData(bytes, name: name, mimeType: 'image/png')],
+          fileNameOverrides: [name],
+          text: 'CSN.Live camera label: ${_name.text.trim()}',
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not share QR image: $error')),
+        );
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _address.dispose();
+    _overlay.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Camera setup')),
+    body: ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        const Text(
+          'Create a camera label',
+          style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'Enter the link that plays in VLC. Generate the QR, then share or print the image and place it next to the camera.',
+          style: TextStyle(color: Color(0xFFAAAAAA), height: 1.45),
+        ),
+        const SizedBox(height: 20),
+        TextField(
+          controller: _name,
+          decoration: const InputDecoration(
+            labelText: 'Camera name',
+            hintText: 'Front entrance',
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _address,
+          keyboardType: TextInputType.url,
+          autocorrect: false,
+          decoration: const InputDecoration(
+            labelText: 'Camera stream link',
+            hintText: 'rtsp://camera-ip:554/stream',
+            helperText: 'RTSP, RTMP, and HLS links work.',
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _overlay,
+          keyboardType: TextInputType.url,
+          autocorrect: false,
+          enableSuggestions: false,
+          decoration: const InputDecoration(
+            labelText: 'OBS browser overlay URL',
+            hintText: 'https://your-overlay-page…',
+            prefixIcon: Icon(Icons.layers_outlined),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(13),
+          decoration: BoxDecoration(
+            color: const Color(0xFF2B1113),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: const Text(
+            'The QR contains the camera address and overlay URL. Anyone who can scan or copy it can read both. Use a dedicated camera login and place the label where only intended users can reach it.',
+            style: TextStyle(
+              color: Color(0xFFFFB8B8),
+              fontSize: 12,
+              height: 1.4,
+            ),
+          ),
+        ),
+        SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          value: _watermark,
+          title: const Text('CSN.Live logo on recordings'),
+          subtitle: const Text('Adds the brand mark to the top-right.'),
+          activeTrackColor: const Color(0xFFE32636),
+          onChanged: (value) => setState(() {
+            _watermark = value;
+            _qrValue = null;
+          }),
+        ),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(
+              _error!,
+              style: const TextStyle(color: Color(0xFFFF7777)),
+            ),
+          ),
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          onPressed: _generate,
+          icon: const Icon(Icons.qr_code_2),
+          label: const Text('Generate QR'),
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFFE32636),
+          ),
+        ),
+        if (_qrValue != null) ...[
+          const SizedBox(height: 24),
+          RepaintBoundary(
+            key: _qrKey,
+            child: Container(
+              color: Colors.white,
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  QrImageView(
+                    data: _qrValue!,
+                    size: 240,
+                    backgroundColor: Colors.white,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _name.text.trim(),
+                    style: const TextStyle(
+                      color: Colors.black,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18,
+                    ),
+                  ),
+                  const Text(
+                    'Scan with CSN.Live',
+                    style: TextStyle(color: Colors.black54, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: _shareQr,
+            icon: const Icon(Icons.ios_share),
+            label: const Text('Share or print QR image'),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+class _BrandTitle extends StatelessWidget {
+  const _BrandTitle();
+  @override
+  Widget build(BuildContext context) => const Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        'CSN.Live',
+        style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.2),
+      ),
+      Text(
+        'CAMERA + OBS OVERLAY',
+        style: TextStyle(
+          fontSize: 10,
+          color: Color(0xFF929292),
+          letterSpacing: 1.1,
+        ),
+      ),
+    ],
+  );
+}
+
+class _LiveBadge extends StatelessWidget {
+  const _LiveBadge({required this.live, required this.recording});
+  final bool live, recording;
+  @override
+  Widget build(BuildContext context) {
+    final color = recording
+        ? const Color(0xFFFF3344)
+        : (live ? const Color(0xFF51D18C) : const Color(0xFFFFB454));
+    final label = recording ? 'REC' : (live ? 'LIVE' : 'CONNECTING');
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: .75),
+        borderRadius: BorderRadius.circular(30),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 7),
+          Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontSize: 10,
+              fontWeight: FontWeight.w900,
+              letterSpacing: .8,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InfoPanel extends StatelessWidget {
+  const _InfoPanel({required this.icon, required this.text});
+  final IconData icon;
+  final String text;
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Icon(icon, size: 17, color: const Color(0xFF888888)),
+      const SizedBox(width: 9),
+      Expanded(
+        child: Text(
+          text,
+          style: const TextStyle(
+            color: Color(0xFF888888),
+            fontSize: 12,
+            height: 1.4,
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+class _ErrorPanel extends StatelessWidget {
+  const _ErrorPanel({required this.message});
+  final String message;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(13),
+    decoration: BoxDecoration(
+      color: const Color(0xFF2B1113),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Text(
+      message,
+      style: const TextStyle(
+        color: Color(0xFFFFB8B8),
+        fontSize: 12,
+        height: 1.4,
+      ),
+    ),
+  );
+}

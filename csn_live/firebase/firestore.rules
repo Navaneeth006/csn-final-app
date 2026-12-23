@@ -1,0 +1,57 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn() && request.auth.token.admin == true;
+    }
+
+    function ownsClub(clubId) {
+      return signedIn() && request.auth.token.clubId == clubId;
+    }
+
+    function validClub(data) {
+      return data.keys().hasOnly(['name', 'about', 'address', 'phone', 'email', 'logo'])
+        && data.name is string
+        && data.name.size() > 0
+        && data.name.size() <= 100;
+    }
+
+    function validEvent(data) {
+      return data.keys().hasOnly(['clubId', 'title', 'about', 'status', 'kind', 'date', 'endsAt', 'autoSchedule', 'youtube', 'thumbnail'])
+        && data.clubId is string
+        && data.title is string
+        && data.title.size() > 0
+        && data.title.size() <= 160
+        && data.status in ['Upcoming', 'Live', 'Completed']
+        && data.kind in ['Event', 'Tournament']
+        && data.date is string
+        && data.endsAt is string
+        && data.autoSchedule is bool;
+    }
+
+    match /clubs/{clubId} {
+      allow read: if true;
+      allow create: if (isAdmin() || ownsClub(clubId)) && validClub(request.resource.data);
+      allow update: if (isAdmin() || ownsClub(clubId)) && validClub(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /events/{eventId} {
+      allow read: if true;
+      allow create: if validEvent(request.resource.data)
+        && (isAdmin() || ownsClub(request.resource.data.clubId));
+      allow update: if validEvent(request.resource.data)
+        && (isAdmin() || (ownsClub(resource.data.clubId)
+          && request.resource.data.clubId == resource.data.clubId));
+      allow delete: if isAdmin() || ownsClub(resource.data.clubId);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

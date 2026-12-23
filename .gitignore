@@ -1,0 +1,38 @@
+# Large build artifacts — GitHub rejects files over 100 MB
+*.apk
+*.aab
+*.zip
+
+# Local release folder (keys, handoff notes, old builds)
+/dist/
+/tools-tmp/
+*upload-key-details*
+seed-accounts.local.json
+
+# Firebase CLI local cache and logs
+.firebase/
+firebase-debug.log*
+
+# Signing keys, profiles and local secrets — never commit these
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+key.properties
+key.properties.*
+!key.properties.example
+service-account*.json
+*serviceAccount*.json
+
+# Flutter / Gradle / Xcode local output
+**/build/
+**/.dart_tool/
+**/.gradle/
+**/Pods/
+**/local.properties
+**/Generated.xcconfig
+**/flutter_export_environment.sh
+**/.symlinks/
+**/.cxx/
+**/ExportOptions.plist
+**/node_modules/

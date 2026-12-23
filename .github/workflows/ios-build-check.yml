@@ -1,0 +1,83 @@
+name: iOS build check
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'csn_live/ios/**'
+      - 'csn_live/lib/**'
+      - 'csn_live/pubspec.yaml'
+      - 'csn_live/firebase_defines.json'
+      - '.github/workflows/ios-build-check.yml'
+
+permissions:
+  contents: read
+
+env:
+  PROJECT_DIR: csn_live
+  FLUTTER_VERSION: 3.44.2
+
+jobs:
+  build:
+    name: Compile iOS without signing
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Install CocoaPods
+        run: |
+          cd "$PROJECT_DIR"
+          flutter pub get
+          cd ios
+          pod install --repo-update
+
+      - name: Build the app without signing
+        run: |
+          cd "$PROJECT_DIR"
+          flutter build ios --release --no-codesign \
+            --dart-define-from-file=firebase_defines.json
+
+      - name: Pack the iOS steps and source
+        run: |
+          set -euo pipefail
+          zip -r -q ios-store-upload.zip csn_live \
+            -x 'csn_live/build/*' 'csn_live/.dart_tool/*' 'csn_live/android/build/*' \
+               'csn_live/android/.gradle/*' 'csn_live/android/local.properties' \
+               'csn_live/android/key.properties' 'csn_live/android/*.jks' \
+               'csn_live/ios/Pods/*' 'csn_live/ios/build/*' 'csn_live/ios/.symlinks/*' \
+               'csn_live/ios/Flutter/ephemeral/*' 'csn_live/ios/Flutter/Generated.xcconfig' \
+               'csn_live/scripts/node_modules/*'
+          ls -lh ios-store-upload.zip
+
+      - name: Upload the iOS steps zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-store-upload
+          path: ios-store-upload.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload the simulator-free build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build-logs
+          path: |
+            csn_live/ios/Podfile.lock
+            csn_live/build/ios/**/*.log
+          if-no-files-found: ignore
+          retention-days: 7
