@@ -48,7 +48,9 @@ page.
 
 GitHub **Actions > Android signed build > Run workflow**, tick **create_release**.
 The workflow builds the signed APK, AAB and `android-play-upload.zip` and attaches
-them to a GitHub Release. See `docs/PLAY_UPLOAD_STEPS.md`.
+them to a GitHub Release. The first release is `android-5`:
+`https://github.com/Navaneeth006/csn-final-app/releases/tag/android-5`.
+See `docs/PLAY_UPLOAD_STEPS.md`.
 
 ## Project values
 

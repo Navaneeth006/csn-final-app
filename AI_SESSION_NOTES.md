@@ -29,6 +29,8 @@ Updated: 23 Dec 2026
 - Android upload key in `dist/android-upload-key/` (ignored) and in GitHub secrets.
 - GitHub workflows: Android signed build (APK + AAB + `android-play-upload.zip`),
   iOS compile check (packs `ios-store-upload.zip`), iOS signed IPA.
+- Release `android-5` published 25 Dec 2026 with the signed arm64 APK, AAB,
+  Play Store zip and SHA256SUMS.txt.
 - Repo: `https://github.com/Navaneeth006/csn-final-app`.
 
 ## Rules

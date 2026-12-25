@@ -13,7 +13,9 @@
 - Backend: owner project `csn-live-app-32bf0` (account
   `cuesportsnetworklive@gmail.com`). Blaze is on. Auth, Firestore, Cloud Storage,
   rules, staff accounts and starter data are live. Image uploads were tested.
-- Android signing key, GitHub Actions and store packaging are ready.
+- Android signing key, GitHub Actions and store packaging are ready. The first
+  signed release is on GitHub Releases (`android-5`):
+  `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-5`.
 - No signed iOS `.ipa` yet: it needs the paid Apple Developer Program.
 - The app has not been tested on a real phone yet. See
   `csn_live/docs/DEVICE_TEST_PLAN.md`.

@@ -35,7 +35,9 @@ See `csn_live/FIREBASE_SETUP.md` for the full setup and helper scripts.
 
 - Backend is complete on the owner project: Auth, Firestore, Storage, rules,
   staff accounts and starter data are live. Blaze is on.
-- Android upload key and GitHub Actions are ready.
+- Android upload key and GitHub Actions are ready. The signed Android release
+  `android-5` (arm64 APK, AAB, Play Store zip) is on GitHub Releases:
+  `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-5`.
 - No physical-device test has been run yet. No store upload has happened.
 - A signed iOS `.ipa` needs the paid Apple Developer Program and the four iOS
   repository secrets.
