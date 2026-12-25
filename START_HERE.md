@@ -14,10 +14,10 @@
   `cuesportsnetworklive@gmail.com`). Blaze is on. Auth, Firestore, Cloud Storage,
   rules, staff accounts and starter data are live. Image uploads were tested.
 - Android signing key, GitHub Actions and store packaging are ready. The first
-  signed release is on GitHub Releases (`android-5`):
-  `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-5`.
-- The iOS build is on GitHub Releases as an unsigned `.ipa` (`ios-1`):
-  `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-1`. It has all
+  signed release is on GitHub Releases (`android-6`):
+  `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-6`.
+- The iOS build is on GitHub Releases as an unsigned `.ipa` (`ios-2`):
+  `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-2`. It has all
   app features. To install it on an iPhone, sign it with a free Apple ID through
   Sideloadly or AltStore. The steps are in `IOS_INSTALL_STEPS.txt` in the release.
 - No signed iOS `.ipa` for TestFlight or the App Store yet: it needs the paid
