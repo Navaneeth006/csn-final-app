@@ -52,8 +52,8 @@ Android (no store needed):
 
 iPhone (Windows cannot build or sign iOS files):
 
-- Use a Mac, or the GitHub Actions workflow in `.github/workflows/ios-ipa.yml`. Both are explained in `dist/README.md`.
-- A free Apple ID can install on one iPhone for 7 days; TestFlight and the App Store need a paid Apple Developer Program account.
+- Download the unsigned `.ipa` from the GitHub Release `ios-1`: `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-1`. Then sign it on Windows or Mac with Sideloadly or AltStore and a free Apple ID. Steps: `IOS_INSTALL_STEPS.txt` in the release.
+- A free Apple ID can install on one iPhone for 7 days; TestFlight and the App Store need a paid Apple Developer Program account and the signed workflow in `.github/workflows/ios-ipa.yml`.
 
 ### B. Google Play, step by step
 
@@ -71,7 +71,7 @@ iPhone (Windows cannot build or sign iOS files):
 
 **GitHub Actions route (no Mac needed):** the workflow `.github/workflows/ios-ipa.yml` builds and signs the `.ipa` on a macOS runner. It already passes `firebase_defines.json`, so the iOS build gets the Firebase settings. The repository is `https://github.com/Navaneeth006/csn-final-app`. Add four repository secrets: `IOS_CERTIFICATE_BASE64`, `IOS_CERTIFICATE_PASSWORD`, `IOS_PROVISIONING_PROFILE_BASE64`, `APPLE_TEAM_ID` (all from the paid Apple Developer account). Then open Actions > iOS signed IPA > Run workflow. The signed file appears under the run's Artifacts. Exact Apple clicks: `docs/IOS_BUILD_HANDOFF.md`.
 
-The unsigned compile check `.github/workflows/ios-build-check.yml` needs no Apple account. Run it first. Device tests are in `docs/DEVICE_TEST_PLAN.md`.
+The unsigned IPA workflow `.github/workflows/ios-unsigned-release.yml` needs no Apple account. **Actions > iOS unsigned IPA > Run workflow** builds the full app, packs `csn-live-unsigned.ipa`, and publishes it to GitHub Releases with the checksum and install steps. The unsigned compile check `.github/workflows/ios-build-check.yml` runs the same build without the release. Device tests are in `docs/DEVICE_TEST_PLAN.md`.
 
 1. Enroll in the Apple Developer Program (yearly fee). As organization it needs a D-U-N-S number; as individual it needs only an ID.
 2. On a Mac: install Xcode, open `ios/Runner.xcworkspace`, set the Runner team to the client's team, and keep bundle ID `com.csnlive.app` (or a new one the client owns).

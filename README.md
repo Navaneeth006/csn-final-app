@@ -29,7 +29,7 @@ See `csn_live/FIREBASE_SETUP.md` for the full setup and helper scripts.
 | `csn_live/firebase/` | Firestore and Storage rules |
 | `csn_live/scripts/` | Setup and check helpers (`enable-apis`, `auth-status`, `billing-status`, `provision-defaults`, `set-user-role`) |
 | `csn_live/docs/` | Store checklist, Play upload steps, Mac/iPhone guide, iOS signing, test plan |
-| `.github/workflows/` | Android signed build, iOS signed IPA, iOS build check |
+| `.github/workflows/` | Android signed build, iOS unsigned IPA, iOS signed IPA, iOS build check |
 
 ## Current state (23 Dec 2026)
 
@@ -38,14 +38,21 @@ See `csn_live/FIREBASE_SETUP.md` for the full setup and helper scripts.
 - Android upload key and GitHub Actions are ready. The signed Android release
   `android-5` (arm64 APK, AAB, Play Store zip) is on GitHub Releases:
   `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-5`.
+- The iOS app builds on GitHub Actions without signing. The unsigned `.ipa`,
+  its checksum and iPhone install steps are on GitHub Releases: `ios-1`
+  (`https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-1`). It has
+  all app features. An iPhone needs re-signing with a free Apple ID (Sideloadly
+  or AltStore); see `IOS_INSTALL_STEPS.txt` in the release.
+- A signed iOS `.ipa` for TestFlight or the App Store needs the paid Apple
+  Developer Program and the four iOS repository secrets.
 - No physical-device test has been run yet. No store upload has happened.
-- A signed iOS `.ipa` needs the paid Apple Developer Program and the four iOS
-  repository secrets.
 
 ## Builds
 
 GitHub Actions builds a signed Android APK, AAB and Play Store zip from
-`csn_live/firebase_defines.json`. The iOS compile check runs without signing.
+`csn_live/firebase_defines.json`. The iOS unsigned IPA workflow builds the full
+iOS app without signing and publishes it to GitHub Releases. The iOS compile
+check runs without signing.
 Local build artifacts and private handoff files stay in `dist/` (ignored by git).
 
 Never commit a service-account JSON file, a keystore, `key.properties`, or

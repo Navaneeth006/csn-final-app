@@ -52,6 +52,19 @@ them to a GitHub Release. The first release is `android-5`:
 `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-5`.
 See `docs/PLAY_UPLOAD_STEPS.md`.
 
+## Publish an iOS build (unsigned)
+
+GitHub **Actions > iOS unsigned IPA > Run workflow**, tick **create_release**.
+The macOS runner builds the full iOS app with `firebase_defines.json` and no
+signing, packs `csn-live-unsigned.ipa`, and attaches it to a GitHub Release with
+`SHA256SUMS.txt` and `IOS_INSTALL_STEPS.txt`. The first release is `ios-1`:
+`https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-1`.
+
+The `.ipa` is not signed by Apple, so an iPhone cannot install it straight from
+Files. Sign it with a free Apple ID on Windows or Mac with Sideloadly or AltStore
+(7 days per signing). TestFlight and the App Store need the paid Apple Developer
+Program and the **iOS signed IPA** workflow with the four iOS secrets.
+
 ## Project values
 
 `firebase_defines.json` is the project file the app build and the helper scripts

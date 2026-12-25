@@ -2,6 +2,12 @@
 
 Read this before you sit at your friend's Mac. It says what to have ready, and what I need from you.
 
+> **No Apple account yet?** The unsigned `.ipa` is on GitHub Releases (`ios-1`):
+> `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-1`. It has all
+> app features. Sign it on Windows or Mac with Sideloadly or AltStore and a free
+> Apple ID. The steps are in `IOS_INSTALL_STEPS.txt` in the release. Use Route A
+> below only when you have the paid Apple Developer Program for TestFlight.
+
 ## Two rules first
 
 1. **Do not send me your Apple ID password, the 2FA code, or the `.p12` file in this chat.** I never need them. You type the password and the 2FA code yourself.

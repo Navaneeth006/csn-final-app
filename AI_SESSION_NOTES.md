@@ -28,9 +28,12 @@ Updated: 23 Dec 2026
 - App cleanup: no password card, no demo sign-in, no sample data in the app.
 - Android upload key in `dist/android-upload-key/` (ignored) and in GitHub secrets.
 - GitHub workflows: Android signed build (APK + AAB + `android-play-upload.zip`),
+  iOS unsigned IPA (builds without signing and publishes the `.ipa`),
   iOS compile check (packs `ios-store-upload.zip`), iOS signed IPA.
 - Release `android-5` published 25 Dec 2026 with the signed arm64 APK, AAB,
   Play Store zip and SHA256SUMS.txt.
+- Release `ios-1` published 25 Dec 2026 with the unsigned iOS `.ipa`,
+  SHA256SUMS.txt and IOS_INSTALL_STEPS.txt.
 - Repo: `https://github.com/Navaneeth006/csn-final-app`.
 
 ## Rules
