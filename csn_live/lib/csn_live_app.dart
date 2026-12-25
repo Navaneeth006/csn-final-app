@@ -264,14 +264,21 @@ class CsnDataStore extends ChangeNotifier {
   }
 
   Future<void> removeClub(CsnClub club) async {
+    // The live Firestore listener replaces the lists while we wait on each
+    // delete, so delete from a copy of the event IDs and never loop on the
+    // store list itself.
+    final eventIds = events
+        .where((e) => e.clubId == club.id)
+        .map((e) => e.id)
+        .toList();
     if (CsnFirebaseBackend.ready) {
-      for (final event in events.where((e) => e.clubId == club.id)) {
-        await CsnFirebaseBackend.deleteEvent(event.id);
+      for (final id in eventIds) {
+        await CsnFirebaseBackend.deleteEvent(id);
       }
       await CsnFirebaseBackend.deleteClub(club.id);
     }
     clubs.removeWhere((c) => c.id == club.id);
-    events.removeWhere((e) => e.clubId == club.id);
+    events.removeWhere((e) => eventIds.contains(e.id) || e.clubId == club.id);
     await _cache();
     notifyListeners();
   }
