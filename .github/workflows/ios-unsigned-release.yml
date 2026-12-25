@@ -1,0 +1,151 @@
+name: iOS unsigned IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: 'Publish a GitHub Release with the unsigned IPA (needs filled firebase_defines.json)'
+        type: boolean
+        default: false
+  push:
+    tags:
+      - 'ios-*'
+
+permissions:
+  contents: write
+
+env:
+  PROJECT_DIR: csn_live
+  FLUTTER_VERSION: 3.44.2
+
+jobs:
+  ios:
+    name: Build unsigned IPA
+    runs-on: macos-15
+    timeout-minutes: 75
+    concurrency:
+      group: ios-unsigned-release
+      cancel-in-progress: false
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Check the Firebase defines
+        env:
+          RELEASING: ${{ startsWith(github.ref, 'refs/tags/ios-') || inputs.create_release }}
+        run: |
+          node -e "
+          const d = require('./csn_live/firebase_defines.json');
+          const keys = ['CSN_FB_API_KEY','CSN_FB_IOS_API_KEY','CSN_FB_SENDER_ID','CSN_FB_PROJECT_ID','CSN_FB_STORAGE_BUCKET','CSN_FB_IOS_APP_ID'];
+          const missing = keys.filter((k) => !d[k] || !String(d[k]).trim());
+          if (missing.length) {
+            const msg = 'Missing in csn_live/firebase_defines.json: ' + missing.join(', ');
+            if (process.env.RELEASING === 'true') { console.error('::error::' + msg); process.exit(1); }
+            console.log('::warning::' + msg + ' - this run is a build test only. Do not publish it.');
+          } else {
+            console.log('Firebase defines are filled.');
+          }
+          "
+
+      - name: Install CocoaPods
+        run: |
+          cd "$PROJECT_DIR"
+          flutter pub get
+          cd ios
+          pod install --repo-update
+
+      - name: Build the app without signing
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_DIR"
+          flutter build ios --release --no-codesign \
+            --dart-define-from-file=firebase_defines.json
+
+      - name: Pack the unsigned .ipa
+        run: |
+          set -euo pipefail
+          APP="$PROJECT_DIR/build/ios/iphoneos/Runner.app"
+          if [ ! -d "$APP" ]; then
+            echo "::error::The iOS build did not create Runner.app."
+            exit 1
+          fi
+          rm -rf "$PROJECT_DIR/ios-build"
+          mkdir -p "$PROJECT_DIR/ios-build/Payload"
+          cp -R "$APP" "$PROJECT_DIR/ios-build/Payload/Runner.app"
+          cd "$PROJECT_DIR/ios-build"
+          zip -r -q -y csn-live-unsigned.ipa Payload
+          if ! unzip -l csn-live-unsigned.ipa | grep -q 'Payload/Runner.app/Runner$'; then
+            echo "::error::The .ipa does not contain Payload/Runner.app/Runner."
+            exit 1
+          fi
+          cat > IOS_INSTALL_STEPS.txt <<'TXT'
+          CSN.Live for iPhone and iPad (unsigned IPA)
+          ============================================
+
+          This .ipa is built from the CSN.Live source with the owner Firebase
+          project (csn-live-app-32bf0). It has all app features: public club and
+          event pages, staff sign-in, camera QR scan, RTSP/RTMP/HLS live view,
+          recording with the OBS overlay and the CSN.Live logo, and gallery save.
+
+          This file is NOT signed by Apple. An iPhone will not install it
+          straight from the Files app. To install it, sign it again with your
+          own Apple ID on a Windows PC or Mac:
+
+            1. Install Sideloadly (https://sideloadly.io) or AltStore
+               (https://altstore.io).
+            2. Connect the iPhone to the computer with a cable.
+            3. Drag csn-live-unsigned.ipa into the app.
+            4. Type your Apple ID. A free Apple ID works. The app stops after
+               7 days. Then sign it again the same way.
+
+          For TestFlight or the App Store, the .ipa must be signed with a paid
+          Apple Developer Program account. Use the "iOS signed IPA" GitHub
+          Actions workflow with the four iOS repository secrets.
+
+          SHA-256 checksum: see SHA256SUMS.txt.
+          TXT
+          shasum -a 256 csn-live-unsigned.ipa > SHA256SUMS.txt
+          ls -lh csn-live-unsigned.ipa
+
+      - name: Upload the build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: csn-live-ios-unsigned
+          path: |
+            csn_live/ios-build/csn-live-unsigned.ipa
+            csn_live/ios-build/SHA256SUMS.txt
+            csn_live/ios-build/IOS_INSTALL_STEPS.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish the GitHub Release
+        if: startsWith(github.ref, 'refs/tags/ios-') || inputs.create_release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('ios-{0}', github.run_number) }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('CSN.Live iOS build {0} (unsigned)', github.run_number) }}
+          body: |
+            Unsigned iOS build of CSN.Live for iPhone and iPad. Built from the owner Firebase project `csn-live-app-32bf0`.
+
+            - `csn-live-unsigned.ipa` — the full app. It is not signed by Apple.
+            - `IOS_INSTALL_STEPS.txt` — how to sign and install it on an iPhone with a free Apple ID (Sideloadly or AltStore).
+            - `SHA256SUMS.txt` — checksum.
+
+            TestFlight and the App Store need a paid Apple Developer Program account and the "iOS signed IPA" workflow.
+          files: |
+            csn_live/ios-build/csn-live-unsigned.ipa
+            csn_live/ios-build/SHA256SUMS.txt
+            csn_live/ios-build/IOS_INSTALL_STEPS.txt
+          fail_on_unmatched_files: true
