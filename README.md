@@ -13,9 +13,10 @@ owner account `cuesportsnetworklive@gmail.com`.
 | --- | --- |
 | Auth (Email/Password) | **Live.** Turned on with `firebase deploy --only auth`. Three staff accounts with role claims work. |
 | Firestore (`asia-south1`) | **Live.** Rules deployed. Two clubs and three events exist. |
-| Cloud Storage | **Pending.** Needs Blaze billing on this project (billing change on 24 Dec 2026). Storage rules are ready in `csn_live/firebase/storage.rules` but not deployed. Logo and poster uploads fail until Storage is set up. |
+| Cloud Storage (`asia-south1`) | **Live** on Blaze. Default bucket `csn-live-app-32bf0.firebasestorage.app` created. Storage rules deployed. Image uploads and public reads were tested. |
+| Firebase APIs | Firestore, Storage, Identity Toolkit and Email/Password are enabled. |
 
-See `csn_live/FIREBASE_SETUP.md` for the full setup and the Blaze/Storage steps.
+See `csn_live/FIREBASE_SETUP.md` for the full setup and helper scripts.
 
 ## Folders
 
@@ -32,8 +33,8 @@ See `csn_live/FIREBASE_SETUP.md` for the full setup and the Blaze/Storage steps.
 
 ## Current state (23 Dec 2026)
 
-- Auth, Firestore, rules, staff accounts and starter data are live on the owner
-  project. Cloud Storage waits for Blaze billing.
+- Backend is complete on the owner project: Auth, Firestore, Storage, rules,
+  staff accounts and starter data are live. Blaze is on.
 - Android upload key and GitHub Actions are ready.
 - No physical-device test has been run yet. No store upload has happened.
 - A signed iOS `.ipa` needs the paid Apple Developer Program and the four iOS

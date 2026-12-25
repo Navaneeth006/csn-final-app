@@ -7,15 +7,19 @@ not used.
 
 ## Current status (23 Dec 2026)
 
-Done in `csn-live-app-32bf0`:
+Done in `csn-live-app-32bf0` (Blaze plan is on):
 
 - Android app `com.csnlive.app` (CSN.Live Android) and iOS app `com.csnlive.app`
   (CSN.Live iOS) are registered. The upload key SHA-1 and SHA-256 are added to the
   Android app.
-- Cloud Firestore `(default)` database is created in `asia-south1`. Firestore
-  rules are deployed from `firebase/firestore.rules`.
+- Cloud Firestore `(default)` database is in `asia-south1`. Firestore rules are
+  deployed from `firebase/firestore.rules`.
 - Email/Password sign-in is on. It was enabled with
   `firebase deploy --only auth` (see `firebase.json`).
+- Cloud Storage default bucket `csn-live-app-32bf0.firebasestorage.app` is in
+  `asia-south1`. Storage rules are deployed from `firebase/storage.rules`.
+  Upload of a club logo with the Club account and public read were tested. Writes
+  to another club and non-image writes were rejected.
 - Three staff accounts with role claims, two clubs and three events exist.
   Sign-in and claims for all three accounts are verified.
 - `firebase_defines.json` and `.firebaserc` point to this project.
@@ -23,29 +27,28 @@ Done in `csn-live-app-32bf0`:
 
 Still waiting:
 
-- **Blaze billing on this project.** Cloud Storage for Firebase is not set up yet.
-  Club logo and event poster uploads fail until it is set up. The rest of the app
-  works.
 - The paid Apple Developer Program for a signed iOS `.ipa`.
 
-## Turn on Blaze and Storage (after 24 Dec 2026)
+## Storage
 
-1. In the owner account, open the project `csn-live-app-32bf0` and click
-   **Upgrade** to Blaze. Pick the owner's billing account.
-2. Open **Build > Storage > Get Started**. Choose a location close to the clubs,
-   for example `asia-south1`, and finish. This creates the default bucket
-   `csn-live-app-32bf0.firebasestorage.app`.
-3. From `csn_live/`, deploy the Storage rules:
+Storage is set up. No app rebuild is needed: the bucket name is already in
+`firebase_defines.json`. To re-deploy the Storage rules after a change, run from
+`csn_live/`:
 
-   ```bash
-   firebase deploy --only storage --project csn-live-app-32bf0
-   ```
+```bash
+firebase deploy --only storage --project csn-live-app-32bf0
+```
 
-4. Run `node scripts/enable-apis.cjs` if the Storage download URL or any API is
-   missing. No app rebuild is needed for Storage: the bucket name is already in
-   `firebase_defines.json`.
-5. Publish the Android release: GitHub **Actions > Android signed build > Run
-   workflow**, tick **create_release**.
+Storage rules allow public reads of `club-assets/{clubId}/...`. Writes need an
+Admin or the matching Club account and accept JPEG, PNG or WebP files under
+10 MB. Set a budget alert in Google Cloud Billing and check the Firebase Usage
+page.
+
+## Publish an Android release
+
+GitHub **Actions > Android signed build > Run workflow**, tick **create_release**.
+The workflow builds the signed APK, AAB and `android-play-upload.zip` and attaches
+them to a GitHub Release. See `docs/PLAY_UPLOAD_STEPS.md`.
 
 ## Project values
 
@@ -86,7 +89,7 @@ written.
 - `firebase deploy --only firestore:rules --project csn-live-app-32bf0` — deploy
   the Firestore rules.
 - `firebase deploy --only storage --project csn-live-app-32bf0` — deploy the
-  Storage rules after Storage is set up.
+  Storage rules.
 - `node scripts/provision-defaults.cjs` — create the staff users with role claims
   and the starter clubs and events. It reads the ignored file
   `scripts/seed-accounts.local.json` (not in git). The app does not show

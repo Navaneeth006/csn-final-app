@@ -34,9 +34,9 @@ CSN.Live brand mark in the top-right of recordings when enabled.
 
 ## Current status
 
-- The app code is ready. The owner's new Firebase project is waiting for the
-  owner (billing changes on 24 Dec 2026). `firebase_defines.json` is empty until
-  then; a build with empty values cannot sign in.
+- The app code is ready. The owner's Firebase project `csn-live-app-32bf0` is
+  live on Blaze: Auth, Firestore and Cloud Storage are set up and the client
+  values are in `firebase_defines.json`.
 - Android signed build and iOS compile check run on GitHub Actions.
 - A signed iOS build needs the paid Apple Developer Program and the four iOS
   repository secrets. No store upload has happened yet.

@@ -15,7 +15,8 @@ The player uses LibVLC, so these links work: RTSP, RTSPS, RTMP, RTMPS, and HTTP/
 ## Google Play
 
 - Connect the production Firebase project and verify Admin/Club roles and rules.
-- Cloud Storage currently requires Firebase's Blaze pay-as-you-go plan. Add budget alerts and check current regional storage/download rates before enabling uploads.
+- Cloud Storage is enabled on the Blaze pay-as-you-go plan. Set a Google Cloud
+  Billing budget alert and check current regional storage/download rates.
 - Create an upload key and keep it in a secure password manager. Put only local values in ignored `android/key.properties`; never include it in the zip.
 - Build a signed Android App Bundle (`.aab`) with release signing and production Firebase identifiers. The debug APK is for review only.
 - This project targets Android API 36. Google's current schedule requires API 36 for new apps and updates from 31 August 2026; verify the live requirement before uploading.
