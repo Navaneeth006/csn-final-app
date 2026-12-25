@@ -16,6 +16,31 @@ Updated: 23 Dec 2026
 - Three staff users with claims, two clubs, three events created; sign-in verified.
 - `firebase_defines.json` and `.firebaserc` point to the owner project.
 
+## Admin club logins (25 Dec 2026)
+
+- Cloud Functions `setClubLogin` and `deleteClubLogin` deployed to
+  `csn-live-app-32bf0` in `us-central1` (Node.js 22), source `csn_live/functions/`.
+  Only the `admin` claim can call them.
+- Admin panel: **Add club** saves the club and creates its login (email, password,
+  `clubId` claim) in one step. Edit a club and fill **New login password** to
+  reset it. Delete club also deletes its login.
+- Sign-in screen: email format check, password check, **Forgot password?** reset
+  email. The **Open-source licenses** button is removed from Account access.
+- Event status with **Auto update event status** on changes by start/end time;
+  list and detail screens refresh every 30 seconds.
+- Google sign-in is off in Firebase Auth (only Email/Password).
+- Club delete bug fixed: event IDs are copied before the delete loop.
+
+## Builds running (evening 25 Dec 2026)
+
+- Commit `46d7e4c` calls the two functions over HTTPS instead of the
+  `cloud_functions` plugin (the plugin needed a newer iOS Firebase SDK than
+  `firebase_storage` allows, which broke the iOS build).
+- Android run `51793314161` passed → release `android-8`. iOS check
+  `51793283063` passed. iOS unsigned run `51793324309` was still queued. Latest
+  uploaded releases: `android-8`, `ios-2`. Check the iOS run first, then update
+  the iOS release links. Task list: `TODO_NEXT.md`.
+
 ## Waiting
 
 - Paid Apple Developer Program for a signed `.ipa`.
@@ -30,6 +55,8 @@ Updated: 23 Dec 2026
 - GitHub workflows: Android signed build (APK + AAB + `android-play-upload.zip`),
   iOS unsigned IPA (builds without signing and publishes the `.ipa`),
   iOS compile check (packs `ios-store-upload.zip`), iOS signed IPA.
+- Firebase Functions deploy: `cd csn_live/functions && npm install && cd .. &&
+  firebase deploy --only functions --project csn-live-app-32bf0 --force`.
 - Release `android-6` published 25 Dec 2026 with the signed arm64 APK, AAB,
   Play Store zip and SHA256SUMS.txt.
 - Release `ios-2` published 25 Dec 2026 with the unsigned iOS `.ipa`,

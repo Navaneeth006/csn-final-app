@@ -48,8 +48,9 @@ page.
 
 GitHub **Actions > Android signed build > Run workflow**, tick **create_release**.
 The workflow builds the signed APK, AAB and `android-play-upload.zip` and attaches
-them to a GitHub Release. The current release is `android-6`:
-`https://github.com/Navaneeth006/csn-final-app/releases/tag/android-6`.
+them to a GitHub Release. The current release is `android-8` (commit
+`46d7e4c`):
+`https://github.com/Navaneeth006/csn-final-app/releases/tag/android-8`.
 See `docs/PLAY_UPLOAD_STEPS.md`.
 
 ## Publish an iOS build (unsigned)
@@ -59,11 +60,46 @@ The macOS runner builds the full iOS app with `firebase_defines.json` and no
 signing, packs `csn-live-unsigned.ipa`, and attaches it to a GitHub Release with
 `SHA256SUMS.txt` and `IOS_INSTALL_STEPS.txt`. The current release is `ios-2`:
 `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-2`.
+The iOS unsigned run `51793324309` for commit `46d7e4c` is queued; when it
+passes, a newer `ios-*` tag appears on the Releases page.
 
 The `.ipa` is not signed by Apple, so an iPhone cannot install it straight from
 Files. Sign it with a free Apple ID on Windows or Mac with Sideloadly or AltStore
 (7 days per signing). TestFlight and the App Store need the paid Apple Developer
 Program and the **iOS signed IPA** workflow with the four iOS secrets.
+
+## Club logins from the admin panel
+
+The admin can create a club and its login in one step. In the app, sign in as
+the admin, tap **Add club**, fill the club details, the **Club login email**
+and the **Club login password**, then tap **Save**. The app saves the club and
+calls the `setClubLogin` Cloud Function over HTTPS with the admin ID token (no
+`cloud_functions` plugin, so the iOS build stays clean). The function creates the Firebase Auth
+user with the `clubId` claim, or sets a new password if that email already has
+this club's login. A box then shows the email and password with a **Copy**
+button. The password is not saved in the app.
+
+To reset a club password, edit the club, type a new password in **New login
+password (optional)** and tap **Save**. The admin can also use **Forgot
+password?** on the sign-in screen. That sends a reset link to the email. It
+needs a real inbox, like Gmail; the `@csnlive.app` seed emails have no inbox.
+
+When the admin deletes a club, the app also calls `deleteClubLogin` to remove
+its login.
+
+The two callables live in `functions/` (project `csn-live-app-32bf0`,
+region `us-central1`, runtime Node.js 22). Only an account with the `admin`
+claim can call them; a club account gets `permission-denied`.
+
+```bash
+cd csn_live/functions
+npm install
+cd ..
+firebase deploy --only functions --project csn-live-app-32bf0 --force
+```
+
+Firebase Auth has only **Email/Password** on. Google sign-in is off; the app
+code does not use it.
 
 ## Project values
 
@@ -140,8 +176,9 @@ On a Mac for iOS:
 flutter build ipa --release --dart-define-from-file=firebase_defines.json
 ```
 
-Google sign-in is not used by the app code. The GitHub Android workflow reads the
-upload key from repository secrets.
+Only Email/Password sign-in is enabled in Firebase Auth; Google sign-in is off
+and the app code does not use it. The GitHub Android workflow reads the upload
+key from repository secrets.
 
 ## Data layout
 

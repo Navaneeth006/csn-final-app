@@ -6,7 +6,7 @@ This is a working checklist, not a claim that the stores have approved the app. 
 
 `node scripts/provision-defaults.cjs` creates the three staff accounts (real Firebase Auth users with role claims) in the owner's new Firebase project. It reads the ignored local file `scripts/seed-accounts.local.json`. The app does **not** show passwords. The passwords are in the private handoff file, not in this repo. Give the reviewer one Admin login in Play Console > App access and in App Store Connect > App Review Information. Never publish the Admin password in the app description.
 
-To add a club email later: create the user in Firebase Authentication, run `node scripts/set-user-role.cjs <email> club <club-id>`, then have that club sign out and sign in again.
+To add a club login later: the admin does it in the app in one step. Sign in as the admin, tap **Add club**, enter the club details, the **Club login email** and the **Club login password**, then tap **Save**. The app creates the club, the Firebase Auth user and the `clubId` claim through the `setClubLogin` Cloud Function. To reset a club password, edit the club and enter a new password, or use **Forgot password?** on the sign-in screen. The admin can still use `node scripts/set-user-role.cjs` for extra Admin accounts.
 
 ## Camera protocols
 
