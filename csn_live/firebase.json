@@ -5,6 +5,9 @@
   "storage": {
     "rules": "firebase/storage.rules"
   },
+  "functions": {
+    "source": "functions"
+  },
   "auth": {
     "providers": {
       "emailPassword": true

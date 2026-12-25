@@ -1,9 +1,12 @@
 import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 import 'dart:ui' as ui;
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -19,6 +22,12 @@ const csnCard = Color(0xFF151515);
 const csnMuted = Color(0xFFAAAAAA);
 
 String friendlySignInError(Object error) {
+  if (error is FirebaseFunctionsException) {
+    final detail = error.message;
+    return (detail == null || detail.isEmpty)
+        ? 'The login service is not ready. Try again.'
+        : detail;
+  }
   final message = error.toString().replaceFirst('Bad state: ', '');
   final code = error is FirebaseAuthException ? error.code : '';
   switch (code) {
@@ -41,6 +50,42 @@ String friendlySignInError(Object error) {
     return 'No internet. Check the network and try again.';
   }
   return message;
+}
+
+final RegExp _csnEmailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+
+/// Returns an error message for a login email, or null when it is valid.
+String? csnEmailError(String value) {
+  final email = value.trim();
+  if (email.isEmpty) return 'Enter your email address.';
+  if (email.length > 254 || !_csnEmailPattern.hasMatch(email)) {
+    return 'Enter a valid email, like name@gmail.com.';
+  }
+  return null;
+}
+
+/// Password rules for new club logins and password resets.
+String? csnPasswordError(String value) {
+  if (value.length < 8) return 'Use at least 8 characters.';
+  if (!RegExp(r'[A-Za-z]').hasMatch(value) ||
+      !RegExp(r'[0-9]').hasMatch(value)) {
+    return 'Use at least one letter and one number.';
+  }
+  return null;
+}
+
+/// A random password that passes [csnPasswordError].
+String csnSuggestPassword() {
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz';
+  const digits = '23456789';
+  const marks = '!@#%&*';
+  final r = Random.secure();
+  String pick(String set, int n) =>
+      List.generate(n, (_) => set[r.nextInt(set.length)]).join();
+  final chars =
+      '${pick(letters, 9)}${pick(digits, 2)}${pick(marks, 1)}'.split('')
+        ..shuffle(r);
+  return chars.join();
 }
 
 class CsnClub {
@@ -796,6 +841,35 @@ class _CategoryPill extends StatelessWidget {
   );
 }
 
+/// Rebuilds every 30 seconds so an event status that depends on time stays
+/// fresh on this screen.
+class _AutoTick extends StatefulWidget {
+  const _AutoTick({required this.builder});
+  final WidgetBuilder builder;
+  @override
+  State<_AutoTick> createState() => _AutoTickState();
+}
+
+class _AutoTickState extends State<_AutoTick> {
+  Timer? _timer;
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context);
+}
+
 class _Events extends StatefulWidget {
   const _Events({required this.store});
   final CsnDataStore store;
@@ -806,7 +880,8 @@ class _Events extends StatefulWidget {
 class _EventsState extends State<_Events> {
   String filter = 'All';
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _AutoTick(
+    builder: (context) {
     final shown =
         widget.store.events
             .where(
@@ -875,7 +950,8 @@ class _EventsState extends State<_Events> {
         ),
       ],
     );
-  }
+    },
+  );
 }
 
 class _Clubs extends StatelessWidget {
@@ -1179,7 +1255,8 @@ class _ClubDetail extends StatelessWidget {
     appBar: AppBar(title: Text(club.name)),
     body: AnimatedBuilder(
       animation: store,
-      builder: (context, _) => ListView(
+      builder: (context, _) => _AutoTick(
+        builder: (context) => ListView(
         padding: const EdgeInsets.all(18),
         children: [
           Center(child: _Avatar(club, size: 100)),
@@ -1217,6 +1294,7 @@ class _ClubDetail extends StatelessWidget {
               ),
         ],
       ),
+      ),
     ),
   );
 }
@@ -1230,7 +1308,8 @@ class _EventDetail extends StatelessWidget {
     final club = store.clubs.where((c) => c.id == event.clubId).firstOrNull;
     return Scaffold(
       appBar: AppBar(title: const Text('Event details')),
-      body: ListView(
+      body: _AutoTick(
+        builder: (context) => ListView(
         padding: const EdgeInsets.all(18),
         children: [
           ClipRRect(
@@ -1299,6 +1378,7 @@ class _EventDetail extends StatelessWidget {
             const _Empty('YouTube link has not been added yet.'),
         ],
       ),
+      ),
     );
   }
 }
@@ -1333,16 +1413,6 @@ class CsnAccount extends StatelessWidget {
             label: const Text('Admin / Club sign in'),
             style: FilledButton.styleFrom(backgroundColor: csnRed),
           ),
-          const SizedBox(height: 10),
-          OutlinedButton.icon(
-            onPressed: () => showLicensePage(
-              context: context,
-              applicationName: 'CSN.Live',
-              applicationVersion: '1.0.0',
-            ),
-            icon: const Icon(Icons.description_outlined),
-            label: const Text('Open-source licenses'),
-          ),
         ],
       ),
     ),
@@ -1357,6 +1427,7 @@ class CsnLogin extends StatefulWidget {
 }
 
 class _CsnLoginState extends State<CsnLogin> {
+  final formKey = GlobalKey<FormState>();
   final email = TextEditingController(), password = TextEditingController();
   String? error;
   bool busy = false;
@@ -1370,8 +1441,9 @@ class _CsnLoginState extends State<CsnLogin> {
 
   Future<void> signIn() async {
     if (busy) return;
-    final e = email.text.trim().toLowerCase();
     FocusScope.of(context).unfocus();
+    if (!(formKey.currentState?.validate() ?? false)) return;
+    final e = email.text.trim().toLowerCase();
     setState(() {
       busy = true;
       error = null;
@@ -1407,12 +1479,37 @@ class _CsnLoginState extends State<CsnLogin> {
     }
   }
 
+  Future<void> forgotPassword() async {
+    final entered = await showDialog<String>(
+      context: context,
+      builder: (_) => _ForgotPasswordDialog(initialEmail: email.text.trim()),
+    );
+    if (entered == null || !mounted) return;
+    try {
+      await CsnFirebaseBackend.sendPasswordReset(entered);
+    } catch (_) {
+      // Show the same message for every email, so the app does not reveal
+      // which addresses have an account.
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'If $entered has a CSN.Live login, a reset link is on its way. Check the inbox.',
+          ),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Sign in')),
-    body: ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
+    body: Form(
+      key: formKey,
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
         const Text(
           'Welcome back',
           style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900),
@@ -1428,16 +1525,23 @@ class _CsnLoginState extends State<CsnLogin> {
             style: TextStyle(color: csnMuted, fontSize: 12),
           ),
         const SizedBox(height: 20),
-        TextField(
+        TextFormField(
           controller: email,
           keyboardType: TextInputType.emailAddress,
+          autocorrect: false,
+          textInputAction: TextInputAction.next,
+          autofillHints: const [AutofillHints.email],
           decoration: const InputDecoration(labelText: 'Email'),
+          validator: (value) => csnEmailError(value ?? ''),
         ),
         const SizedBox(height: 12),
-        TextField(
+        TextFormField(
           controller: password,
           obscureText: !showPassword,
-          onSubmitted: (_) => signIn(),
+          autocorrect: false,
+          enableSuggestions: false,
+          onFieldSubmitted: (_) => signIn(),
+          autofillHints: const [AutofillHints.password],
           decoration: InputDecoration(
             labelText: 'Password',
             suffixIcon: IconButton(
@@ -1450,6 +1554,9 @@ class _CsnLoginState extends State<CsnLogin> {
               ),
             ),
           ),
+          validator: (value) => (value == null || value.isEmpty)
+              ? 'Enter your password.'
+              : null,
         ),
         if (error != null)
           Padding(
@@ -1468,7 +1575,14 @@ class _CsnLoginState extends State<CsnLogin> {
           ),
           child: Text(busy ? 'Signing in…' : 'Sign in'),
         ),
-        const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            onPressed: busy ? null : forgotPassword,
+            child: const Text('Forgot password?'),
+          ),
+        ),
+        const SizedBox(height: 4),
         OutlinedButton.icon(
           onPressed: () => Navigator.push(
             context,
@@ -1487,8 +1601,65 @@ class _CsnLoginState extends State<CsnLogin> {
           'For initial camera setup: enter the camera RTSP address and optional overlay link, then share or print its QR label.',
           style: TextStyle(color: csnMuted, fontSize: 12, height: 1.4),
         ),
-      ],
+        ],
+      ),
     ),
+  );
+}
+
+class _ForgotPasswordDialog extends StatefulWidget {
+  const _ForgotPasswordDialog({required this.initialEmail});
+  final String initialEmail;
+  @override
+  State<_ForgotPasswordDialog> createState() => _ForgotPasswordDialogState();
+}
+
+class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
+  final formKey = GlobalKey<FormState>();
+  late final email = TextEditingController(text: widget.initialEmail);
+  @override
+  void dispose() {
+    email.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    backgroundColor: csnCard,
+    title: const Text('Forgot password'),
+    content: Form(
+      key: formKey,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'Enter the email of your admin or club login. We send a reset link to that email. Use a real inbox, like Gmail, to get the link. If the email has no inbox, ask the admin to set a new password.',
+            style: TextStyle(color: csnMuted, fontSize: 12),
+          ),
+          const SizedBox(height: 8),
+          TextFormField(
+            controller: email,
+            keyboardType: TextInputType.emailAddress,
+            autocorrect: false,
+            decoration: const InputDecoration(labelText: 'Email'),
+            validator: (value) => csnEmailError(value ?? ''),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: () {
+          if (!(formKey.currentState?.validate() ?? false)) return;
+          Navigator.pop(context, email.text.trim().toLowerCase());
+        },
+        child: const Text('Send reset link'),
+      ),
+    ],
   );
 }
 
@@ -1650,30 +1821,111 @@ class CsnManage extends StatelessWidget {
     ),
   );
   Future<void> editClub(BuildContext context, CsnClub? c) async {
-    final r = await showDialog<CsnClub>(
+    final r = await showDialog<({CsnClub club, String password})>(
       context: context,
       builder: (_) => _ClubEditor(club: c),
     );
     if (r == null) return;
-    if (c == null) {
-      store.clubs.add(r);
+    final edited = r.club, password = r.password;
+    final isNew = c == null;
+    if (isNew) {
+      store.clubs.add(edited);
     } else {
-      c.name = r.name;
-      c.about = r.about;
-      c.address = r.address;
-      c.phone = r.phone;
-      c.email = r.email;
-      c.logo = r.logo;
+      c.name = edited.name;
+      c.about = edited.about;
+      c.address = edited.address;
+      c.phone = edited.phone;
+      c.email = edited.email;
+      c.logo = edited.logo;
     }
+    final saved = c ?? edited;
     try {
-      await store.save(changedClub: c ?? r);
-      if (context.mounted) _toast(context, 'Club saved. Every phone updates now.');
+      await store.save(changedClub: saved);
     } catch (error) {
       if (context.mounted) {
         _toast(context, 'Could not save the club: $error', error: true);
       }
+      return;
+    }
+    if (password.isEmpty) {
+      if (context.mounted) {
+        _toast(context, 'Club saved. Every phone updates now.');
+      }
+      return;
+    }
+    try {
+      await CsnFirebaseBackend.saveClubLogin(
+        email: saved.email,
+        password: password,
+        clubId: saved.id,
+      );
+      if (!context.mounted) return;
+      await _showLoginDetails(
+        context,
+        isNew ? 'Club and login saved' : 'New club password saved',
+        saved.email,
+        password,
+      );
+    } catch (error) {
+      if (context.mounted) {
+        _toast(
+          context,
+          'Club saved, but the login was not changed: ${friendlySignInError(error)}',
+          error: true,
+        );
+      }
     }
   }
+
+  Future<void> _showLoginDetails(
+    BuildContext pageContext,
+    String title,
+    String email,
+    String password,
+  ) => showDialog<void>(
+    context: pageContext,
+    builder: (dialogContext) => AlertDialog(
+      backgroundColor: csnCard,
+      title: Text(title),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Give these details to the club. They can sign in now.',
+            style: TextStyle(color: csnMuted),
+          ),
+          const SizedBox(height: 12),
+          SelectableText('Email: $email'),
+          const SizedBox(height: 6),
+          SelectableText('Password: $password'),
+          const SizedBox(height: 8),
+          const Text(
+            'The password is not saved in the app. Copy it before you close this box.',
+            style: TextStyle(color: csnMuted, fontSize: 12),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            Clipboard.setData(
+              ClipboardData(
+                text: 'CSN.Live club login\nEmail: $email\nPassword: $password',
+              ),
+            );
+            Navigator.pop(dialogContext);
+            _toast(pageContext, 'Login details copied.');
+          },
+          child: const Text('Copy'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialogContext),
+          child: const Text('Done'),
+        ),
+      ],
+    ),
+  );
 
   void _toast(BuildContext context, String message, {bool error = false}) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -1713,16 +1965,31 @@ class CsnManage extends StatelessWidget {
 
   Future<void> deleteClub(BuildContext context, CsnClub club) async {
     final events = store.events.where((e) => e.clubId == club.id).length;
+    final loginEmail = club.email.trim();
     final ok = await _confirm(
       context,
       'Delete ${club.name}?',
-      events == 0
-          ? 'This removes the club from every phone.'
-          : 'This removes the club and its $events event(s) from every phone.',
+      loginEmail.isEmpty
+          ? (events == 0
+              ? 'This removes the club from every phone.'
+              : 'This removes the club and its $events event(s) from every phone.')
+          : (events == 0
+              ? 'This removes the club and its login from every phone.'
+              : 'This removes the club, its login and its $events event(s) from every phone.'),
     );
     if (!ok) return;
     try {
       await store.removeClub(club);
+      if (loginEmail.isNotEmpty && CsnFirebaseBackend.ready) {
+        try {
+          await CsnFirebaseBackend.deleteClubLogin(
+            email: loginEmail,
+            clubId: club.id,
+          );
+        } catch (_) {
+          // The club and events are gone. A leftover login is harmless.
+        }
+      }
       if (context.mounted) _toast(context, 'Club deleted.');
     } catch (error) {
       if (context.mounted) {
@@ -1788,12 +2055,20 @@ class _ClubEditor extends StatefulWidget {
 }
 
 class _ClubEditorState extends State<_ClubEditor> {
+  final formKey = GlobalKey<FormState>();
   late final name = TextEditingController(text: widget.club?.name ?? ''),
       about = TextEditingController(text: widget.club?.about ?? ''),
       address = TextEditingController(text: widget.club?.address ?? ''),
       phone = TextEditingController(text: widget.club?.phone ?? ''),
       email = TextEditingController(text: widget.club?.email ?? '');
+  late final password = TextEditingController(
+    text: widget.club == null ? csnSuggestPassword() : '',
+  );
   String logo = '';
+  bool showPassword = false;
+
+  bool get isNew => widget.club == null;
+
   @override
   void initState() {
     super.initState();
@@ -1807,6 +2082,7 @@ class _ClubEditorState extends State<_ClubEditor> {
     address.dispose();
     phone.dispose();
     email.dispose();
+    password.dispose();
     super.dispose();
   }
 
@@ -1819,31 +2095,114 @@ class _ClubEditorState extends State<_ClubEditor> {
     if (x != null) setState(() => logo = x.path);
   }
 
+  void save() {
+    if (!(formKey.currentState?.validate() ?? false)) return;
+    Navigator.pop(context, (
+      club: CsnClub(
+        id: widget.club?.id ?? 'club_${DateTime.now().millisecondsSinceEpoch}',
+        name: name.text.trim(),
+        about: about.text.trim(),
+        address: address.text.trim(),
+        phone: phone.text.trim(),
+        email: email.text.trim().toLowerCase(),
+        logo: logo,
+      ),
+      password: password.text,
+    ));
+  }
+
   @override
   Widget build(BuildContext context) => AlertDialog(
     backgroundColor: csnCard,
-    title: Text(widget.club == null ? 'Add club' : 'Edit club'),
+    title: Text(isNew ? 'Add club' : 'Edit club'),
     content: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          InkWell(
-            onTap: pick,
-            child: _Avatar(
-              CsnClub(id: '', name: name.text, logo: logo),
-              size: 65,
+      child: Form(
+        key: formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            InkWell(
+              onTap: pick,
+              child: _Avatar(
+                CsnClub(id: '', name: name.text, logo: logo),
+                size: 65,
+              ),
             ),
-          ),
-          const Text(
-            'Tap to upload club logo',
-            style: TextStyle(color: csnMuted, fontSize: 11),
-          ),
-          _Input(name, 'Club name'),
-          _Input(about, 'About', lines: 3),
-          _Input(address, 'Address'),
-          _Input(phone, 'Phone'),
-          _Input(email, 'Club login email'),
-        ],
+            const Text(
+              'Tap to upload club logo',
+              style: TextStyle(color: csnMuted, fontSize: 11),
+            ),
+            TextFormField(
+              controller: name,
+              decoration: const InputDecoration(labelText: 'Club name'),
+              validator: (value) => (value == null || value.trim().isEmpty)
+                  ? 'Enter the club name.'
+                  : null,
+            ),
+            _Input(about, 'About', lines: 3),
+            _Input(address, 'Address'),
+            _Input(phone, 'Phone'),
+            TextFormField(
+              controller: email,
+              keyboardType: TextInputType.emailAddress,
+              autocorrect: false,
+              decoration: const InputDecoration(
+                labelText: 'Club login email',
+                helperText:
+                    'This email is the club login. Gmail or any valid email works.',
+                helperMaxLines: 2,
+              ),
+              validator: (value) {
+                final text = (value ?? '').trim();
+                if (!isNew && text.isEmpty) return null;
+                return csnEmailError(text);
+              },
+            ),
+            const SizedBox(height: 6),
+            TextFormField(
+              controller: password,
+              obscureText: !showPassword,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: InputDecoration(
+                labelText: isNew
+                    ? 'Club login password'
+                    : 'New login password (optional)',
+                helperText: isNew
+                    ? 'At least 8 characters, with a letter and a number.'
+                    : 'Fill this only to set a new password for this club login.',
+                helperMaxLines: 2,
+                suffixIcon: IconButton(
+                  tooltip: showPassword ? 'Hide password' : 'Show password',
+                  onPressed: () => setState(() => showPassword = !showPassword),
+                  icon: Icon(
+                    showPassword
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                  ),
+                ),
+              ),
+              validator: (value) {
+                final text = value ?? '';
+                if (!isNew && text.isEmpty) return null;
+                return csnPasswordError(text);
+              },
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () => setState(() {
+                  password.text = csnSuggestPassword();
+                  showPassword = true;
+                }),
+                icon: const Icon(Icons.casino_outlined, size: 18),
+                label: Text(
+                  isNew ? 'Suggest a password' : 'Suggest a new password',
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     ),
     actions: [
@@ -1851,23 +2210,7 @@ class _ClubEditorState extends State<_ClubEditor> {
         onPressed: () => Navigator.pop(context),
         child: const Text('Cancel'),
       ),
-      FilledButton(
-        onPressed: () => Navigator.pop(
-          context,
-          CsnClub(
-            id:
-                widget.club?.id ??
-                'club_${DateTime.now().millisecondsSinceEpoch}',
-            name: name.text.trim(),
-            about: about.text.trim(),
-            address: address.text.trim(),
-            phone: phone.text.trim(),
-            email: email.text.trim(),
-            logo: logo,
-          ),
-        ),
-        child: const Text('Save'),
-      ),
+      FilledButton(onPressed: save, child: const Text('Save')),
     ],
   );
 }

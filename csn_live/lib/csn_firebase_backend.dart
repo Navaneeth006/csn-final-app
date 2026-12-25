@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_storage/firebase_storage.dart';
@@ -76,6 +77,37 @@ class CsnFirebaseBackend {
   }
 
   static Future<void> signOut() => FirebaseAuth.instance.signOut();
+
+  /// Create a club login, or set a new password for an existing club login.
+  /// The Cloud Function checks the admin role on the server.
+  static Future<void> saveClubLogin({
+    required String email,
+    required String password,
+    required String clubId,
+  }) async {
+    await FirebaseFunctions.instance.httpsCallable('setClubLogin').call({
+      'email': email,
+      'password': password,
+      'clubId': clubId,
+    });
+  }
+
+  /// Remove the login of a deleted club.
+  static Future<void> deleteClubLogin({
+    required String email,
+    required String clubId,
+  }) async {
+    await FirebaseFunctions.instance.httpsCallable('deleteClubLogin').call({
+      'email': email,
+      'clubId': clubId,
+    });
+  }
+
+  /// Send a password reset link to the email address.
+  static Future<void> sendPasswordReset(String email) =>
+      FirebaseAuth.instance.sendPasswordResetEmail(
+        email: email.trim().toLowerCase(),
+      );
 
   static Future<String> uploadImage(String path, String objectPath) async {
     final ref = FirebaseStorage.instance.ref().child(objectPath);
