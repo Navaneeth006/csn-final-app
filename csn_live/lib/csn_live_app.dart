@@ -3,7 +3,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -22,12 +21,6 @@ const csnCard = Color(0xFF151515);
 const csnMuted = Color(0xFFAAAAAA);
 
 String friendlySignInError(Object error) {
-  if (error is FirebaseFunctionsException) {
-    final detail = error.message;
-    return (detail == null || detail.isEmpty)
-        ? 'The login service is not ready. Try again.'
-        : detail;
-  }
   final message = error.toString().replaceFirst('Bad state: ', '');
   final code = error is FirebaseAuthException ? error.code : '';
   switch (code) {

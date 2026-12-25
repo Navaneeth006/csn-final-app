@@ -1,8 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_storage/firebase_storage.dart';
@@ -13,6 +13,14 @@ class CsnAccess {
   const CsnAccess({required this.role, this.clubId});
   final String role;
   final String? clubId;
+}
+
+/// A message from a Cloud Function, ready to show to the user.
+class CsnCallableException implements Exception {
+  CsnCallableException(this.message);
+  final String message;
+  @override
+  String toString() => message;
 }
 
 class CsnFirebaseBackend {
@@ -78,14 +86,56 @@ class CsnFirebaseBackend {
 
   static Future<void> signOut() => FirebaseAuth.instance.signOut();
 
+  /// Call a Cloud Functions callable over HTTPS with the signed-in user's
+  /// Firebase ID token. The function checks the admin claim on the server.
+  static Future<Map<String, dynamic>> _callFunction(
+    String name,
+    Map<String, dynamic> data,
+  ) async {
+    final projectId = Firebase.app().options.projectId;
+    final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+    if (token == null || token.isEmpty) {
+      throw CsnCallableException('Sign in as the admin first.');
+    }
+    final uri = Uri.parse('https://us-central1-$projectId.cloudfunctions.net/$name');
+    final client = HttpClient();
+    try {
+      final request = await client.postUrl(uri);
+      request.headers.contentType = ContentType.json;
+      request.headers.set('Authorization', 'Bearer $token');
+      request.write(jsonEncode({'data': data}));
+      final response = await request.close();
+      final text = await response.transform(utf8.decoder).join();
+      Map<String, dynamic> body;
+      try {
+        body = Map<String, dynamic>.from(jsonDecode(text) as Map);
+      } catch (_) {
+        body = {};
+      }
+      final status = response.statusCode;
+      if (status < 200 || status >= 300) {
+        final error = body['error'];
+        final message = error is Map ? error['message']?.toString() : null;
+        throw CsnCallableException(
+          (message == null || message.isEmpty)
+              ? 'The login service is not reachable. Try again.'
+              : message,
+        );
+      }
+      final result = body['result'];
+      return result is Map ? Map<String, dynamic>.from(result) : {};
+    } finally {
+      client.close();
+    }
+  }
+
   /// Create a club login, or set a new password for an existing club login.
-  /// The Cloud Function checks the admin role on the server.
   static Future<void> saveClubLogin({
     required String email,
     required String password,
     required String clubId,
   }) async {
-    await FirebaseFunctions.instance.httpsCallable('setClubLogin').call({
+    await _callFunction('setClubLogin', {
       'email': email,
       'password': password,
       'clubId': clubId,
@@ -97,7 +147,7 @@ class CsnFirebaseBackend {
     required String email,
     required String clubId,
   }) async {
-    await FirebaseFunctions.instance.httpsCallable('deleteClubLogin').call({
+    await _callFunction('deleteClubLogin', {
       'email': email,
       'clubId': clubId,
     });
