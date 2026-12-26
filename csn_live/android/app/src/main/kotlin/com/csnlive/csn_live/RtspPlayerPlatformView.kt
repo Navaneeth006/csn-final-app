@@ -117,19 +117,24 @@ private class RtspPlayerPlatformView(
                     return
                 }
                 try {
-                    mediaPlayer.stop()
+                    if (mediaPlayer.isPlaying) mediaPlayer.stop()
                     val media = Media(libVlc!!, Uri.parse(url))
                     media.setHWDecoderEnabled(true, false)
-                    media.addOption(":network-caching=700")
+                    media.addOption(":network-caching=1200")
                     if (forceTcp) media.addOption(":rtsp-tcp")
                     mediaPlayer.media = media
                     media.release()
-                    mediaPlayer.play()
                     emit("connecting", "transport" to if (forceTcp) "tcp" else "auto")
+                    mediaPlayer.play()
                     result.success(true)
-                } catch (error: Exception) {
+                } catch (error: Throwable) {
                     Log.e(TAG, "Failed to start LibVLC stream", error)
-                    result.error("connect_failed", error.localizedMessage, null)
+                    emit(
+                        "error",
+                        "message" to (error.localizedMessage
+                            ?: "LibVLC could not start this stream. Check the RTSP address and club Wi-Fi."),
+                    )
+                    result.success(false)
                 }
             }
             "startRecording" -> {

@@ -40,6 +40,11 @@ android {
 
     buildTypes {
         release {
+            isMinifyEnabled = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             // Without android/key.properties the release APK is signed with the
             // debug key so it can still be installed for testing. Play Console
             // rejects a debug signature, so set key.properties for a store build.

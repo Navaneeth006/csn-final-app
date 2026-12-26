@@ -90,6 +90,8 @@ private class BrowserOverlayPlatformView(
                 val path = call.argument<String>("directory")
                 if (path.isNullOrBlank()) {
                     result.error("bad_directory", "Overlay capture folder is missing.", null)
+                } else if (!pageLoaded) {
+                    result.success(false)
                 } else {
                     try {
                         val dir = File(path)
@@ -162,7 +164,7 @@ private class BrowserOverlayPlatformView(
     }
 
     companion object {
-        private const val CAPTURE_INTERVAL_MS = 1000L
+        private const val CAPTURE_INTERVAL_MS = 200L
         private const val MAX_CAPTURE_WIDTH = 1280
         private const val MAX_CAPTURE_HEIGHT = 1280
     }

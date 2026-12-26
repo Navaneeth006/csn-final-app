@@ -43,6 +43,7 @@ private final class CsnBrowserOverlayView: NSObject, FlutterPlatformView, Flutte
   private var captureTimer: Timer?
   private var captureDirectory: URL?
   private var frameCount = 0
+  private var captureInFlight = false
 
   init(frame: CGRect, viewId: Int64, messenger: FlutterBinaryMessenger) {
     let configuration = WKWebViewConfiguration()
@@ -81,7 +82,7 @@ private final class CsnBrowserOverlayView: NSObject, FlutterPlatformView, Flutte
         captureDirectory = directory
         frameCount = 0
         captureTimer?.invalidate()
-        captureTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.captureFrame() }
+        captureTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in self?.captureFrame() }
         captureFrame()
         result(true)
       } catch {
@@ -96,12 +97,15 @@ private final class CsnBrowserOverlayView: NSObject, FlutterPlatformView, Flutte
   }
 
   private func captureFrame() {
-    guard let directory = captureDirectory else { return }
+    guard let directory = captureDirectory, !captureInFlight else { return }
+    captureInFlight = true
     let configuration = WKSnapshotConfiguration()
     configuration.afterScreenUpdates = true
     webView.takeSnapshot(with: configuration) { [weak self] image, error in
-      guard let self, let image, let data = image.pngData() else {
-        if let error { self?.eventSink?(["type": "captureError", "message": error.localizedDescription]) }
+      guard let self else { return }
+      self.captureInFlight = false
+      guard let image, let data = image.pngData() else {
+        if let error { self.eventSink?(["type": "captureError", "message": error.localizedDescription]) }
         return
       }
       let file = directory.appendingPathComponent(String(format: "frame_%06d.png", self.frameCount))

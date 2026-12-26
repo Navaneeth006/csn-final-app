@@ -611,10 +611,11 @@ packages:
   mobile_scanner:
     dependency: "direct main"
     description:
-      name: mobile_scanner
-      sha256: "6bd92deb23694c548139892cd061c5099898dbadfc95a507f69860317a71a6c6"
-      url: "https://pub.dev"
-    source: hosted
+      path: "."
+      ref: "698567aaa9bb5946c6377f4ed1a2825eb5ede602"
+      resolved-ref: "698567aaa9bb5946c6377f4ed1a2825eb5ede602"
+      url: "https://github.com/juliansteenbakker/mobile_scanner.git"
+    source: git
     version: "7.5.1"
   objective_c:
     dependency: transitive

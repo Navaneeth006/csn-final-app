@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:gal/gal.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -132,14 +133,9 @@ class RtspStreamerApp extends StatelessWidget {
       onScan: () async {
         final navigator = _rootNavigatorKey.currentState;
         if (navigator == null) return;
-        final config = await navigator.push<CameraConfig>(
+        await navigator.push<void>(
           MaterialPageRoute(builder: (_) => const QrScannerPage()),
         );
-        if (config != null && _rootNavigatorKey.currentState != null) {
-          await _rootNavigatorKey.currentState!.push(
-            MaterialPageRoute(builder: (_) => CameraPage(config: config)),
-          );
-        }
       },
     ),
   );
@@ -178,11 +174,9 @@ class _StreamerHomePageState extends State<StreamerHomePage> {
   }
 
   Future<void> _scanAndOpen() async {
-    final config = await Navigator.of(context).push<CameraConfig>(
-      MaterialPageRoute(builder: (_) => const QrScannerPage()),
-    );
-    if (config == null || !mounted) return;
-    await _openCamera(config);
+    await Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute(builder: (_) => const QrScannerPage()));
   }
 
   Future<void> _openCamera(CameraConfig config) async {
@@ -378,6 +372,7 @@ class _CameraPageState extends State<CameraPage> {
   final _overlayKey = GlobalKey<BrowserOverlayState>();
   static const _service = MethodChannel('csn_live/recording_service');
   bool _live = false, _recording = false, _muted = false, _saving = false;
+  bool _overlayReady = false;
   double _ratio = 16 / 9;
   double _videoWidth = 0;
   late double _overlayScale;
@@ -499,13 +494,16 @@ class _CameraPageState extends State<CameraPage> {
       );
       final cameraDir = Directory('${session.path}/camera');
       await cameraDir.create(recursive: true);
+      if (widget.config.overlayUrl.isNotEmpty) {
+        if (!_overlayReady) {
+          throw StateError('Wait for the OBS overlay to finish loading.');
+        }
+        await _overlayKey.currentState?.startCapture(session.path);
+      }
       final ok =
           await _playerKey.currentState?.startRecording(cameraDir.path) ??
           false;
       if (!ok) throw StateError('LibVLC could not start camera recording.');
-      if (widget.config.overlayUrl.isNotEmpty) {
-        await _overlayKey.currentState?.startCapture(session.path);
-      }
       if (Platform.isAndroid) {
         await _service.invokeMethod<bool>('start', {'directory': session.path});
       }
@@ -527,6 +525,9 @@ class _CameraPageState extends State<CameraPage> {
         }
       });
     } catch (e) {
+      try {
+        await _overlayKey.currentState?.stopCapture();
+      } catch (_) {}
       await _playerKey.currentState?.stopRecording();
       if (Platform.isAndroid) {
         try {
@@ -608,7 +609,7 @@ class _CameraPageState extends State<CameraPage> {
       if (hasFrames) {
         args.addAll([
           '-framerate',
-          '1',
+          '5',
           '-start_number',
           '0',
           '-i',
@@ -725,6 +726,9 @@ class _CameraPageState extends State<CameraPage> {
                       child: BrowserOverlay(
                         key: _overlayKey,
                         url: widget.config.overlayUrl,
+                        onReady: (ready) {
+                          if (mounted) setState(() => _overlayReady = ready);
+                        },
                       ),
                     ),
                   ),
@@ -761,7 +765,11 @@ class _CameraPageState extends State<CameraPage> {
               children: [
                 Row(
                   children: [
-                    _LiveBadge(live: _live, recording: _recording),
+                    _LiveBadge(
+                      live: _live,
+                      recording: _recording,
+                      failed: _error != null,
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
@@ -806,10 +814,20 @@ class _CameraPageState extends State<CameraPage> {
                       ),
                     ),
                   ),
+                if (widget.config.overlayUrl.isNotEmpty && !_overlayReady)
+                  const Text(
+                    'Loading OBS overlay… recording unlocks when it is ready.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white70, fontSize: 12),
+                  ),
                 FilledButton.icon(
                   onPressed: _recording
                       ? _finishRecording
-                      : (_live ? _toggleRecording : null),
+                      : (_live &&
+                                (widget.config.overlayUrl.isEmpty ||
+                                    _overlayReady)
+                            ? _toggleRecording
+                            : null),
                   icon: Icon(
                     _recording
                         ? Icons.stop_rounded
@@ -834,8 +852,9 @@ class _CameraPageState extends State<CameraPage> {
 }
 
 class BrowserOverlay extends StatefulWidget {
-  const BrowserOverlay({super.key, required this.url});
+  const BrowserOverlay({super.key, required this.url, required this.onReady});
   final String url;
+  final ValueChanged<bool> onReady;
   @override
   State<BrowserOverlay> createState() => BrowserOverlayState();
 }
@@ -849,8 +868,9 @@ class BrowserOverlayState extends State<BrowserOverlay> {
     _subscription = EventChannel('csn_live/overlay_events/$id')
         .receiveBroadcastStream()
         .listen((e) {
-          if (e is Map && e['type'] == 'captureError' && mounted) {
-            setState(() {});
+          if (e is Map && mounted) {
+            if (e['type'] == 'loaded') widget.onReady(true);
+            if (e['type'] == 'captureError') widget.onReady(false);
           }
         });
     await _methods?.invokeMethod<bool>('load', {'url': widget.url});
@@ -858,9 +878,12 @@ class BrowserOverlayState extends State<BrowserOverlay> {
 
   Future<void> startCapture(String directory) async {
     _frames = 0;
-    await _methods?.invokeMethod<bool>('startCapture', {
+    final started = await _methods?.invokeMethod<bool>('startCapture', {
       'directory': directory,
     });
+    if (started != true) {
+      throw StateError('The OBS overlay is not ready to record.');
+    }
   }
 
   Future<int> stopCapture() async {
@@ -1099,7 +1122,7 @@ class RtspPlayerViewState extends State<RtspPlayerView> {
         widget.onEvent({
           'type': 'error',
           'message':
-              'No video arrived after LibVLC tried the default RTSP transport and RTSP/TCP.',
+              'Camera feed unavailable. Check the RTSP link and connect this phone to the club Wi-Fi.',
         });
       }
     });
@@ -1224,6 +1247,7 @@ class _QrScannerPageState extends State<QrScannerPage>
       'Connect the phone to the same Wi-Fi as the camera and try again. If it still does not work, contact CSN.Live support.';
   late final MobileScannerController _controller;
   bool _handled = false;
+  bool _analyzingImage = false;
   bool _loggedCameraError = false;
   DateTime? _lastWrongQr;
   String? _notice;
@@ -1287,7 +1311,9 @@ class _QrScannerPageState extends State<QrScannerPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (_handled || !_controller.value.hasCameraPermission) return;
+    if (_handled || _analyzingImage || !_controller.value.hasCameraPermission) {
+      return;
+    }
     switch (state) {
       case AppLifecycleState.resumed:
         unawaited(_startCamera());
@@ -1316,9 +1342,51 @@ class _QrScannerPageState extends State<QrScannerPage>
     );
   }
 
+  Future<void> _pickQrImage() async {
+    if (_handled || _analyzingImage) return;
+    _analyzingImage = true;
+    setState(() {});
+    CrashLog.trace('scanner: QR image picker opened');
+    try {
+      await _stopCamera();
+      final image = await ImagePicker().pickImage(source: ImageSource.gallery);
+      if (!mounted) return;
+      if (image == null) {
+        unawaited(_startCamera());
+        return;
+      }
+
+      CrashLog.trace('scanner: analyzing QR image');
+      final capture = await _controller.analyzeImage(
+        image.path,
+        formats: const [BarcodeFormat.qrCode],
+      );
+      if (!mounted) return;
+      if (capture == null || capture.barcodes.isEmpty) {
+        _showWrongQr();
+        unawaited(_startCamera());
+        return;
+      }
+      _onDetect(capture);
+      if (!_handled) unawaited(_startCamera());
+    } catch (error, stack) {
+      CrashLog.record('scanner image', error, stack);
+      if (mounted) {
+        setState(
+          () => _notice =
+              'Could not read a QR code from that image. Choose a clear image of the camera label and try again.',
+        );
+        unawaited(_startCamera());
+      }
+    } finally {
+      _analyzingImage = false;
+      if (mounted) setState(() {});
+    }
+  }
+
   Future<void> _open(CameraConfig config) async {
-    // Stop the camera before the page closes, so the live view gets the
-    // camera and the scanner plugin does not close while it is starting.
+    // Keep this stopped scanner route alive underneath the stream. CameraX
+    // and LibVLC then do not start or dispose their native surfaces together.
     CrashLog.trace('scanner: camera label read (${config.name})');
     try {
       await _stopCamera();
@@ -1332,7 +1400,24 @@ class _QrScannerPageState extends State<QrScannerPage>
       return;
     }
     if (!mounted) return;
-    Navigator.of(context).pop(config);
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => CameraPage(config: config)),
+      );
+    } catch (error, stack) {
+      CrashLog.record('open camera feed', error, stack);
+      if (mounted) {
+        setState(
+          () => _notice =
+              'The camera screen could not open. Try scanning the label again.',
+        );
+      }
+    } finally {
+      if (mounted) {
+        _handled = false;
+        unawaited(_startCamera());
+      }
+    }
   }
 
   void _onDetect(BarcodeCapture capture) {
@@ -1374,10 +1459,25 @@ class _QrScannerPageState extends State<QrScannerPage>
       padding: const EdgeInsets.all(20),
       child: Column(
         children: [
-          const Text(
-            'Point the phone at a camera label. The live feed opens as soon as the link is read.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Color(0xFFAAAAAA)),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF171717),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.wifi_rounded, color: Color(0xFFFFB8B8)),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Connect to the club Wi-Fi only, then scan the camera label.',
+                    style: TextStyle(color: Colors.white, height: 1.3),
+                  ),
+                ),
+              ],
+            ),
           ),
           if (_notice != null) ...[
             const SizedBox(height: 12),
@@ -1417,6 +1517,7 @@ class _QrScannerPageState extends State<QrScannerPage>
               borderRadius: BorderRadius.circular(20),
               child: MobileScanner(
                 controller: _controller,
+                useAppLifecycleState: false,
                 onDetect: _onDetect,
                 errorBuilder: (context, error) {
                   if (!_loggedCameraError) {
@@ -1450,17 +1551,14 @@ class _QrScannerPageState extends State<QrScannerPage>
                               children: [
                                 OutlinedButton(
                                   onPressed: () {
-                                    CrashLog.trace(
-                                      'scanner: Try again tapped',
-                                    );
+                                    CrashLog.trace('scanner: Try again tapped');
                                     setState(() => _notice = null);
                                     unawaited(_startCamera());
                                   },
                                   child: const Text('Try again'),
                                 ),
                                 TextButton(
-                                  onPressed: () =>
-                                      unawaited(CrashLog.share()),
+                                  onPressed: () => unawaited(CrashLog.share()),
                                   child: const Text('Send app log'),
                                 ),
                               ],
@@ -1475,9 +1573,12 @@ class _QrScannerPageState extends State<QrScannerPage>
             ),
           ),
           const SizedBox(height: 12),
-          const Text(
-            'The camera permission is used for QR scanning.',
-            style: TextStyle(color: Color(0xFF777777), fontSize: 12),
+          OutlinedButton.icon(
+            onPressed: _analyzingImage ? null : _pickQrImage,
+            icon: const Icon(Icons.photo_library_outlined),
+            label: Text(
+              _analyzingImage ? 'Reading QR image…' : 'Upload QR image',
+            ),
           ),
         ],
       ),
@@ -1730,14 +1831,22 @@ class _BrandTitle extends StatelessWidget {
 }
 
 class _LiveBadge extends StatelessWidget {
-  const _LiveBadge({required this.live, required this.recording});
-  final bool live, recording;
+  const _LiveBadge({
+    required this.live,
+    required this.recording,
+    this.failed = false,
+  });
+  final bool live, recording, failed;
   @override
   Widget build(BuildContext context) {
     final color = recording
         ? const Color(0xFFFF3344)
-        : (live ? const Color(0xFF51D18C) : const Color(0xFFFFB454));
-    final label = recording ? 'REC' : (live ? 'LIVE' : 'CONNECTING');
+        : (live
+              ? const Color(0xFF51D18C)
+              : (failed ? const Color(0xFFFF6B6B) : const Color(0xFFFFB454)));
+    final label = recording
+        ? 'REC'
+        : (live ? 'LIVE' : (failed ? 'OFFLINE' : 'CONNECTING'));
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
@@ -1818,11 +1927,7 @@ class _ErrorPanel extends StatelessWidget {
         const SizedBox(height: 8),
         const Text(
           'Connect the phone to the same Wi-Fi as the camera, then try again. If it still does not work, contact CSN.Live support.',
-          style: TextStyle(
-            color: Colors.white70,
-            fontSize: 12,
-            height: 1.4,
-          ),
+          style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.4),
         ),
         const SizedBox(height: 8),
         Wrap(

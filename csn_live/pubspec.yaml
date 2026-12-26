@@ -34,7 +34,10 @@ dependencies:
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
-  mobile_scanner: ^7.5.1
+  mobile_scanner:
+    git:
+      url: https://github.com/juliansteenbakker/mobile_scanner.git
+      ref: 698567aaa9bb5946c6377f4ed1a2825eb5ede602
   qr_flutter: ^4.1.0
   share_plus: ^13.3.1
   flutter_secure_storage: ^11.2.0
