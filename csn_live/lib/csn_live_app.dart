@@ -14,11 +14,26 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'camera_config.dart';
+import 'crash_log.dart';
 import 'csn_firebase_backend.dart';
 
 const csnRed = Color(0xFFE51B2B);
 const csnCard = Color(0xFF151515);
 const csnMuted = Color(0xFFAAAAAA);
+
+String friendlySaveError(Object error) {
+  if (error is FirebaseException) {
+    switch (error.code) {
+      case 'permission-denied':
+        return 'this account cannot change this event. Sign out, then sign in as the Admin or as the club for this event, and try again.';
+      case 'unavailable':
+        return 'the cloud is not reachable now. Check the internet and try again.';
+      case 'unauthorized':
+        return 'the app is not allowed to upload this image. Sign out, sign in again and try again.';
+    }
+  }
+  return error.toString();
+}
 
 String friendlySignInError(Object error) {
   final message = error.toString().replaceFirst('Bad state: ', '');
@@ -327,6 +342,13 @@ class CsnDataStore extends ChangeNotifier {
     }
     events.removeWhere((e) => e.id == event.id);
     await _cache();
+    notifyListeners();
+  }
+
+  /// Remove a new event the cloud did not save, so the list shows only saved
+  /// events.
+  void discardNewEvent(CsnEvent event) {
+    events.removeWhere((e) => e.id == event.id);
     notifyListeners();
   }
 
@@ -1972,17 +1994,16 @@ class CsnManage extends StatelessWidget {
     );
     if (!ok) return;
     try {
-      await store.removeClub(club);
       if (loginEmail.isNotEmpty && CsnFirebaseBackend.ready) {
-        try {
-          await CsnFirebaseBackend.deleteClubLogin(
-            email: loginEmail,
-            clubId: club.id,
-          );
-        } catch (_) {
-          // The club and events are gone. A leftover login is harmless.
-        }
+        // Remove the account before deleting its club data. If Auth deletion
+        // fails, keep the Firestore documents so the account cannot recreate a
+        // club that the UI already considers deleted.
+        await CsnFirebaseBackend.deleteClubLogin(
+          email: loginEmail,
+          clubId: club.id,
+        );
       }
+      await store.removeClub(club);
       if (context.mounted) _toast(context, 'Club deleted.');
     } catch (error) {
       if (context.mounted) {
@@ -2032,9 +2053,19 @@ class CsnManage extends StatelessWidget {
     try {
       await store.save(changedEvent: e ?? r);
       if (context.mounted) _toast(context, 'Event saved. Every phone updates now.');
-    } catch (error) {
+    } catch (error, stack) {
+      CrashLog.record('event save', error, stack);
+      if (e == null) {
+        // The cloud refused the new event. Remove the local copy so the list
+        // shows only events that are saved in Firestore.
+        store.discardNewEvent(r);
+      }
       if (context.mounted) {
-        _toast(context, 'Could not save the event: $error', error: true);
+        _toast(
+          context,
+          'Could not save the event: ${friendlySaveError(error)}',
+          error: true,
+        );
       }
     }
   }
@@ -2364,6 +2395,29 @@ class _EventEditorState extends State<_EventEditor> {
       ),
       FilledButton(
         onPressed: () {
+          final cleanTitle = title.text.trim();
+          if (cleanTitle.isEmpty) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Enter an event title.')),
+            );
+            return;
+          }
+          if (cleanTitle.length > 160) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Use an event title with 160 characters or fewer.',
+                ),
+              ),
+            );
+            return;
+          }
+          if (!widget.store.clubs.any((c) => c.id == club)) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Choose a club for this event.')),
+            );
+            return;
+          }
           if (autoSchedule && !endDate.isAfter(date)) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
@@ -2379,7 +2433,7 @@ class _EventEditorState extends State<_EventEditor> {
                   widget.event?.id ??
                   'event_${DateTime.now().millisecondsSinceEpoch}',
               clubId: club,
-              title: title.text.trim(),
+              title: cleanTitle,
               about: about.text.trim(),
               status: status,
               kind: kind,
