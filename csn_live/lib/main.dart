@@ -1227,19 +1227,31 @@ class _QrScannerPageState extends State<QrScannerPage>
   bool _loggedCameraError = false;
   DateTime? _lastWrongQr;
   String? _notice;
+  Future<void> _cameraOperation = Future<void>.value();
 
   @override
   void initState() {
     super.initState();
     CrashLog.trace('scanner: page opened');
     _controller = MobileScannerController(
+      autoStart: false,
       formats: const [BarcodeFormat.qrCode],
       detectionSpeed: DetectionSpeed.noDuplicates,
     );
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_startCamera());
+    });
   }
 
-  Future<void> _startCamera() async {
+  Future<void> _queueCameraOperation(Future<void> Function() action) {
+    final result = _cameraOperation.then((_) => action());
+    // Keep the queue usable after an operation reports an error.
+    _cameraOperation = result.catchError((Object _) {});
+    return result;
+  }
+
+  Future<void> _startCamera() => _queueCameraOperation(() async {
     if (_handled ||
         _controller.value.isRunning ||
         _controller.value.isStarting) {
@@ -1252,8 +1264,6 @@ class _QrScannerPageState extends State<QrScannerPage>
       if (mounted && _notice != null) setState(() => _notice = null);
     } catch (error, stack) {
       CrashLog.record('scanner start', error, stack);
-      // The scanner shows its own error message. A failed start must not
-      // close the app.
       if (mounted) {
         setState(
           () => _notice =
@@ -1261,16 +1271,19 @@ class _QrScannerPageState extends State<QrScannerPage>
         );
       }
     }
-  }
+  });
 
-  Future<void> _stopCamera() async {
+  Future<void> _stopCamera() => _queueCameraOperation(() async {
+    if (!_controller.value.isRunning && !_controller.value.isStarting) return;
     try {
-      await _controller.stop().timeout(const Duration(seconds: 2));
+      // Do not time out native shutdown: disposing before CameraX finishes
+      // stopping can crash the Android process without a Dart error.
+      await _controller.stop();
     } catch (error, stack) {
-      // Stopping an already stopped or disposed camera is not an error.
       CrashLog.record('scanner stop', error, stack);
+      rethrow;
     }
-  }
+  });
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -1307,7 +1320,17 @@ class _QrScannerPageState extends State<QrScannerPage>
     // Stop the camera before the page closes, so the live view gets the
     // camera and the scanner plugin does not close while it is starting.
     CrashLog.trace('scanner: camera label read (${config.name})');
-    await _stopCamera();
+    try {
+      await _stopCamera();
+    } catch (_) {
+      if (!mounted) return;
+      _handled = false;
+      setState(
+        () => _notice =
+            'The camera could not close safely. Tap Try again, then scan the label once more.',
+      );
+      return;
+    }
     if (!mounted) return;
     Navigator.of(context).pop(config);
   }
@@ -1333,7 +1356,14 @@ class _QrScannerPageState extends State<QrScannerPage>
   void dispose() {
     CrashLog.trace('scanner: page closed');
     WidgetsBinding.instance.removeObserver(this);
-    unawaited(_controller.dispose());
+    unawaited(
+      _queueCameraOperation(() async {
+        if (_controller.value.isRunning || _controller.value.isStarting) {
+          await _controller.stop();
+        }
+        await _controller.dispose();
+      }),
+    );
     super.dispose();
   }
 
