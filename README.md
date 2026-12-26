@@ -54,9 +54,9 @@ See `csn_live/FIREBASE_SETUP.md` for the full setup and helper scripts.
 - Android upload key and GitHub Actions are ready. Latest Android release:
   `android-8` (arm64 APK, AAB, Play Store zip, commit `46d7e4c`):
   `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-8`.
-- Latest uploaded iOS unsigned release: `ios-2` (unsigned `.ipa`, checksum,
+- Latest uploaded iOS unsigned release: `ios-5` (unsigned `.ipa`, checksum,
   install steps):
-  `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-2`.
+  `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-5`.
 - Builds for commit `46d7e4c` (HTTPS call to the functions; fixes the iOS build):
   Android run `51793314161` passed and published `android-8`. The iOS compile
   check passed. The iOS unsigned run `51793324309` is queued; when it passes a

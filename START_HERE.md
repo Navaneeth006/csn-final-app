@@ -22,8 +22,8 @@
 - Android signing key, GitHub Actions and store packaging are ready. Latest
   signed release: `android-8`:
   `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-8`.
-- Latest uploaded iOS unsigned build: `ios-2`:
-  `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-2`. To install
+- Latest uploaded iOS unsigned build: `ios-5`:
+  `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-5`. To install
   it on an iPhone, sign it with a free Apple ID through Sideloadly or AltStore
   (`IOS_INSTALL_STEPS.txt` in the release).
 - Android release `android-8` is published (commit `46d7e4c`). The iOS compile

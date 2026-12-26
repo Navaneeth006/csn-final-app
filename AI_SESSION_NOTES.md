@@ -38,7 +38,7 @@ Updated: 23 Dec 2026
   `firebase_storage` allows, which broke the iOS build).
 - Android run `51793314161` passed → release `android-8`. iOS check
   `51793283063` passed. iOS unsigned run `51793324309` was still queued. Latest
-  uploaded releases: `android-8`, `ios-2`. Check the iOS run first, then update
+  uploaded releases: `android-8`, `ios-5`. Check the iOS run first, then update
   the iOS release links. Task list: `TODO_NEXT.md`.
 
 ## Waiting
@@ -59,7 +59,7 @@ Updated: 23 Dec 2026
   firebase deploy --only functions --project csn-live-app-32bf0 --force`.
 - Release `android-6` published 25 Dec 2026 with the signed arm64 APK, AAB,
   Play Store zip and SHA256SUMS.txt.
-- Release `ios-2` published 25 Dec 2026 with the unsigned iOS `.ipa`,
+- Release `ios-5` published 25 Dec 2026 with the unsigned iOS `.ipa`,
   SHA256SUMS.txt and IOS_INSTALL_STEPS.txt.
 - Repo: `https://github.com/Navaneeth006/csn-final-app`.
 

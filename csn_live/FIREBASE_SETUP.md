@@ -58,8 +58,8 @@ See `docs/PLAY_UPLOAD_STEPS.md`.
 GitHub **Actions > iOS unsigned IPA > Run workflow**, tick **create_release**.
 The macOS runner builds the full iOS app with `firebase_defines.json` and no
 signing, packs `csn-live-unsigned.ipa`, and attaches it to a GitHub Release with
-`SHA256SUMS.txt` and `IOS_INSTALL_STEPS.txt`. The current release is `ios-2`:
-`https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-2`.
+`SHA256SUMS.txt` and `IOS_INSTALL_STEPS.txt`. The current release is `ios-5`:
+`https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-5`.
 The iOS unsigned run `51793324309` for commit `46d7e4c` is queued; when it
 passes, a newer `ios-*` tag appears on the Releases page.
 

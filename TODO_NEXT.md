@@ -34,7 +34,7 @@ Updated: 25 Dec 2026 (evening). Full details are in `README.md` and
 2. If it passed, a new `ios-*` release is on the Releases page. Copy its link.
 3. Update the iOS release link in `README.md`, `START_HERE.md`,
    `csn_live/FIREBASE_SETUP.md`, `csn_live/docs/IOS_BUILD_HANDOFF.md`,
-   `csn_live/docs/STORE_RELEASE_CHECKLIST.md` (they still say `ios-2`).
+   `csn_live/docs/STORE_RELEASE_CHECKLIST.md` (they still say `ios-5`).
 4. If it failed, open the failed step log and fix it. The earlier iOS failure
    was a plugin SDK conflict; `cloud_functions` was removed and the app now
    calls the functions over HTTPS, so no extra plugin is needed.
