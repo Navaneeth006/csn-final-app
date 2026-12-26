@@ -20,15 +20,18 @@
 - Cloud Functions `setClubLogin` and `deleteClubLogin` are live. Admin can add
   a club and its login in one step, and reset a club password.
 - Android signing key, GitHub Actions and store packaging are ready. Latest
-  signed release: `android-9` (scanner fix, commit `57d6a0c`):
-  `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-9`.
-- Latest uploaded iOS unsigned build: `ios-6` (scanner fix, commit `57d6a0c`):
-  `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-6`. To install
+  signed release: `android-10` (scanner help and app log, commit `23123e8`):
+  `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-10`.
+- Latest uploaded iOS unsigned build: `ios-7` (scanner help and app log, commit
+  `23123e8`):
+  `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-7`. To install
   it on an iPhone, sign it with a free Apple ID through Sideloadly or AltStore
   (`IOS_INSTALL_STEPS.txt` in the release).
 - Club delete crash and scanner crash are fixed. `mobile_scanner` is 7.5.1.
   The scan page stops the camera before it closes and shows a **Try again**
-  panel if the camera cannot open.
+  panel if the camera cannot open. A wrong QR keeps the page open and shows
+  help: same Wi-Fi, try again, contact CSN.Live support. The app writes an
+  error log on the phone; **Send app log** shares it.
 - To run the app on a MacBook and an iPhone, follow
   `csn_live/docs/RUN_ON_MAC.md`. Run `git pull`, `flutter pub get` and
   `cd ios && pod install` before `flutter run`.

@@ -40,6 +40,11 @@ CSN.Live brand mark in the top-right of recordings when enabled.
 - Android signed build and iOS compile check run on GitHub Actions.
 - Scanner crash fixed (26 Dec 2026): `mobile_scanner` 7.5.1, own camera
   controller, stop before close, error panel with **Try again**.
+- Scanner help and app log (26 Dec 2026): a wrong QR keeps the scan page open
+  and shows help (same Wi-Fi, try again, contact CSN.Live support). The camera
+  error panel has **Try again** and **Send app log**. Failed screens show a
+  friendly error view. `lib/crash_log.dart` writes app errors and scanner steps
+  to `csn_live_crash_log.txt` on the phone.
 - A signed iOS build needs the paid Apple Developer Program and the four iOS
   repository secrets. No store upload has happened yet.
 - No physical-device test has been run yet. See `docs/DEVICE_TEST_PLAN.md`.
@@ -52,6 +57,7 @@ CSN.Live brand mark in the top-right of recordings when enabled.
 | `lib/main.dart` | App entry, player, scanner, recording, overlay capture, library |
 | `lib/csn_live_app.dart` | Public club/event UI, sign-in, event scheduling, editors, QR setup |
 | `lib/camera_config.dart` | QR payload format and old QR compatibility |
+| `lib/crash_log.dart` | App error log file and share button |
 | `lib/csn_firebase_backend.dart` | Firebase startup, staff sign-in, Firestore, image uploads |
 | `lib/csn_firebase_options.dart` | Build-time Firebase client values |
 | `firebase/` | Firestore and Storage security rules |

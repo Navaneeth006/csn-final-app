@@ -52,7 +52,7 @@ Android (no store needed):
 
 iPhone (Windows cannot build or sign iOS files):
 
-- Download the unsigned `.ipa` from the GitHub Release `ios-6`: `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-6`. Then sign it on Windows or Mac with Sideloadly or AltStore and a free Apple ID. Steps: `IOS_INSTALL_STEPS.txt` in the release.
+- Download the unsigned `.ipa` from the GitHub Release `ios-7`: `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-7`. Then sign it on Windows or Mac with Sideloadly or AltStore and a free Apple ID. Steps: `IOS_INSTALL_STEPS.txt` in the release.
 - A free Apple ID can install on one iPhone for 7 days; TestFlight and the App Store need a paid Apple Developer Program account and the signed workflow in `.github/workflows/ios-ipa.yml`.
 
 ### B. Google Play, step by step

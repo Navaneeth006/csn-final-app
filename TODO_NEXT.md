@@ -3,6 +3,34 @@
 Updated: 26 Dec 2026. Full details are in `README.md` and
 `csn_live/FIREBASE_SETUP.md`.
 
+## Done (26 Dec 2026, later)
+
+- **Scanner help and app crash log (commit `23123e8`).**
+  - New `csn_live/lib/crash_log.dart` writes app errors and scanner steps to
+    `csn_live_crash_log.txt` on the phone (max 64 KB). `CrashLog.share()` opens
+    the share sheet. **Send app log** uses it.
+  - `main()` starts the log, catches Flutter and async errors, and sets
+    `ErrorWidget.builder` to `AppErrorView`: a friendly screen that says to go
+    back, try again, use the same Wi-Fi, contact CSN.Live support, and has
+    **Send app log to support**.
+  - `QrScannerPage`: a wrong QR keeps the page open and shows a fixed help note
+    (same Wi-Fi, try again, contact CSN.Live support). A camera start error
+    shows a note too. The scanner error panel has **Try again** and **Send app
+    log**. Step lines are written for page open/close, camera start/stop, wrong
+    QR, valid QR and Try again.
+  - `CameraPage`: the error panel has **Try again** (reconnects the player), the
+    same-Wi-Fi and support line, and **Send app log**.
+  - A native camera crash still kills the app before Dart writes. The last
+    scanner steps stay in the file. For a native crash use `adb logcat`
+    (Android) or the iPhone Analytics Data `.ips` file.
+  - `flutter analyze --no-pub` passes.
+  - Builds for commit `23123e8` (26 Dec 2026): Android signed build run
+    `51919859580` passed → release `android-10`:
+    `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-10`;
+    iOS unsigned run `51919863113` passed → release `ios-7`:
+    `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-7`;
+    iOS build check run `51919795614` passed.
+
 ## Done (26 Dec 2026)
 
 - **Scanner crash fixed.** `mobile_scanner` is now **7.5.1**. Version 7.5.0 had
@@ -24,7 +52,8 @@ Updated: 26 Dec 2026. Full details are in `README.md` and
     `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-6`.
 - The release links in `README.md`, `START_HERE.md`, `AI_SESSION_NOTES.md`,
   `csn_live/FIREBASE_SETUP.md`, `csn_live/docs/IOS_BUILD_HANDOFF.md` and
-  `csn_live/docs/STORE_RELEASE_CHECKLIST.md` point to `android-9` and `ios-6`.
+  `csn_live/docs/STORE_RELEASE_CHECKLIST.md` point to `android-9` and `ios-6`
+  (newer releases `android-10` and `ios-7` are linked in the later section).
 - `csn_live/docs/RUN_ON_MAC.md` and `csn_live/docs/DEVICE_TEST_PLAN.md` are
   updated for the MacBook and the new scanner behaviour.
 
@@ -45,14 +74,15 @@ Updated: 26 Dec 2026. Full details are in `README.md` and
 
 ## 1. Install the scanner-fix builds on the phones
 
-1. Android: download `csn-live-release-arm64.apk` from release `android-9`
-   (`https://github.com/Navaneeth006/csn-final-app/releases/tag/android-9`) and
+1. Android: download `csn-live-release-arm64.apk` from release `android-10`
+   (`https://github.com/Navaneeth006/csn-final-app/releases/tag/android-10`) and
    install it. Open the scanner and scan a camera QR.
-2. iPhone: download `csn-live-unsigned.ipa` from release `ios-6`
-   (`https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-6`), sign it
+2. iPhone: download `csn-live-unsigned.ipa` from release `ios-7`
+   (`https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-7`), sign it
    with Sideloadly or AltStore (free Apple ID), and run the same scanner test.
    Or run the app from the MacBook (section 2).
-3. If the scanner still stops, copy the error from `flutter run` or `adb logcat`.
+3. If the scanner still stops, open the app again and tap **Send app log** on
+   the error panel, or copy the error from `flutter run` or `adb logcat`.
 
 ## 2. Run the app on the MacBook (iOS work)
 

@@ -58,12 +58,24 @@ To work on a MacBook, follow `csn_live/docs/RUN_ON_MAC.md`.
   The scan page now has its own camera controller, stops the camera before it
   closes, reads only QR codes, shows a readable error panel with **Try again**
   if the camera cannot open, and does not repeat the wrong-QR message.
+- **Scanner help and app log (26 Dec 2026).** A wrong QR keeps the scan page
+  open and shows a fixed note: connect the phone to the same Wi-Fi as the
+  camera, try again, and contact CSN.Live support if it still fails. The camera
+  error panel has **Try again** and **Send app log**. Failed screens show a
+  friendly error view instead of a blank or red screen. `lib/crash_log.dart`
+  writes app errors and scanner steps to `csn_live_crash_log.txt` on the phone;
+  **Send app log** shares it. A native camera crash still kills the app before
+  Dart writes the log, but the last scanner steps stay in the file.
 - Android upload key and GitHub Actions are ready. Latest Android release:
-  `android-9` (arm64 APK, AAB, Play Store zip, commit `57d6a0c`, scanner fix):
-  `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-9`.
-- Latest uploaded iOS unsigned release: `ios-6` (unsigned `.ipa`, checksum,
-  install steps, commit `57d6a0c`, scanner fix):
-  `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-6`.
+  `android-10` (arm64 APK, AAB, Play Store zip, commit `23123e8`, scanner help
+  and app log):
+  `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-10`.
+- Latest uploaded iOS unsigned release: `ios-7` (unsigned `.ipa`, checksum,
+  install steps, commit `23123e8`, scanner help and app log):
+  `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-7`.
+- Builds for commit `23123e8` (26 Dec 2026): Android run `51919859580` passed
+  → `android-10`; iOS unsigned run `51919863113` passed → `ios-7`; iOS build
+  check run `51919795614` passed.
 - Builds for commit `57d6a0c` (26 Dec 2026): Android run `51912152457` passed
   → `android-9`; iOS build check run `51912142706` passed; iOS unsigned run
   `51912155605` passed → `ios-6`. Earlier: `android-8` (run `51793314161`),

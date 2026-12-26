@@ -56,8 +56,14 @@ Write down the test number and what happened. A photo of the screen helps.
 
 **Do:** Home → the scan icon in the top bar → allow the camera → point it at the camera QR label.
 **Expect:** the scanner closes and the live view opens for that camera. No crash.
-**Also check:** scan a QR that is not a CSN.Live camera label. **Expect:** a message says the QR has no camera link, and the app stays open.
-**Also check:** deny the camera permission. **Expect:** a panel says the camera could not open, with a **Try again** button. No crash.
+**Also check:** scan a QR that is not a CSN.Live camera label. **Expect:** the page stays open and a help note says the QR is not a CSN.Live camera label. The note also says to connect the phone to the same Wi-Fi as the camera, try again, and contact CSN.Live support if it still fails.
+**Also check:** deny the camera permission. **Expect:** a panel says the camera could not open, with a **Try again** button and a **Send app log** button. No crash and no sign out.
+**Also check:** open the app log after a scan. **Expect:** the log has lines about the scanner, such as "scanner: page opened" and "scanner: camera start requested". Tap **Send app log** to share it with support.
+
+## Test 7b — Camera error panel
+
+**Do:** open a camera link while the phone is not on the camera Wi-Fi. Wait for the error.
+**Expect:** the error panel shows the error, a line about the same Wi-Fi and CSN.Live support, a **Try again** button and a **Send app log** button. Tap **Try again** when the Wi-Fi is back; the live feed connects. No sign out.
 
 ## Test 8 — Camera link accepted
 

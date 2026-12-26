@@ -31,6 +31,41 @@ Updated: 26 Dec 2026
 - Google sign-in is off in Firebase Auth (only Email/Password).
 - Club delete bug fixed: event IDs are copied before the delete loop.
 
+## Scanner help + app crash log (26 Dec 2026, commit `23123e8`)
+
+- New `csn_live/lib/crash_log.dart`: writes app errors (Flutter errors, async
+  errors, startup errors) and short step lines to
+  `<app support dir>/csn_live_crash_log.txt` on the phone, capped at 64 KB.
+  `CrashLog.share()` opens the phone share sheet with the log text.
+- `main()` now calls `CrashLog.init()`, wraps Firebase start-up, and sets
+  `ErrorWidget.builder` to `AppErrorView`: a friendly screen that says to go
+  back, try again, use the same Wi-Fi, contact CSN.Live support, and has a
+  **Send app log to support** button.
+- `QrScannerPage`: a wrong QR now shows a fixed inline help note (no snackbar)
+  with the same-Wi-Fi and support text and keeps the page open. Camera start
+  errors also show an inline note. The scanner error panel text has the same
+  help and the panel has **Try again** and **Send app log**. Step lines are
+  written for page open/close, camera start/stop, wrong QR, valid QR and Try
+  again.
+- `CameraPage`: the error panel has **Try again** (calls
+  `RtspPlayerViewState.reconnect()`), the fixed same-Wi-Fi and support line, and
+  **Send app log**. Stream errors are written to the log. The panel is inside a
+  `Flexible` + scroll view so it does not overflow on small screens.
+- A native camera crash still kills the app before Dart can write. The last
+  trace lines stay in the file. For a native crash use `adb logcat` (Android) or
+  the iPhone Analytics Data `.ips` file.
+- `flutter analyze --no-pub` passes.
+- Builds for commit `23123e8` (26 Dec 2026): Android signed build run
+  `51919859580` passed → release `android-10`; iOS unsigned run `51919863113`
+  passed → release `ios-7`; iOS build check run `51919795614` passed.
+- Latest releases: `android-10`, `ios-7` (both have the scanner help and app
+  log). Earlier: `android-9`, `ios-6`.
+- Docs updated: `README.md`, `START_HERE.md`, `TODO_NEXT.md`, this file,
+  `csn_live/README.md`, `csn_live/FIREBASE_SETUP.md`,
+  `csn_live/docs/DEVICE_TEST_PLAN.md`,
+  `csn_live/docs/STORE_RELEASE_CHECKLIST.md`,
+  `csn_live/docs/IOS_BUILD_HANDOFF.md`.
+
 ## Scanner crash fix (26 Dec 2026)
 
 - User reported: the app crashes when the scanner opens and a generated camera
