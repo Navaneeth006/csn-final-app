@@ -1056,6 +1056,8 @@ class RtspPlayerViewState extends State<RtspPlayerView> {
   MethodChannel? _methods;
   StreamSubscription<dynamic>? _events;
   Timer? _fallbackTimer;
+  Completer<void>? _recordingStopped;
+  Future<String?>? _stopRecordingInFlight;
   int _attempt = 0;
   bool _playing = false, _recording = false;
 
@@ -1110,7 +1112,13 @@ class RtspPlayerViewState extends State<RtspPlayerView> {
       _playing = true;
       _fallbackTimer?.cancel();
     }
-    if (event['type'] == 'recording') _recording = event['active'] == true;
+    if (event['type'] == 'recording') {
+      _recording = event['active'] == true;
+      final stopped = _recordingStopped;
+      if (!_recording && stopped != null) {
+        if (!stopped.isCompleted) stopped.complete();
+      }
+    }
     if (event['type'] == 'error' && _attempt == 0 && mounted) {
       unawaited(_connect(forceTcp: true));
       return;
@@ -1129,8 +1137,34 @@ class RtspPlayerViewState extends State<RtspPlayerView> {
   }
 
   Future<String?> stopRecording() async {
+    final activeStop = _stopRecordingInFlight;
+    if (activeStop != null) return activeStop;
+
+    final stopped = _recording ? Completer<void>() : null;
+    _recordingStopped = stopped;
+    final operation = _stopRecordingAndWait(stopped);
+    _stopRecordingInFlight = operation;
+    try {
+      return await operation;
+    } finally {
+      if (identical(_stopRecordingInFlight, operation)) {
+        _stopRecordingInFlight = null;
+      }
+      if (identical(_recordingStopped, stopped)) _recordingStopped = null;
+      _recording = false;
+    }
+  }
+
+  Future<String?> _stopRecordingAndWait(Completer<void>? stopped) async {
     final result = await _methods?.invokeMethod<String>('stopRecording');
-    _recording = false;
+    // Native video containers may still be flushing to disk after the stop
+    // request returns. Wait for LibVLC's stopped event before FFmpeg reads it.
+    if (stopped != null) {
+      await stopped.future.timeout(
+        const Duration(seconds: 8),
+        onTimeout: () {},
+      );
+    }
     return result;
   }
 

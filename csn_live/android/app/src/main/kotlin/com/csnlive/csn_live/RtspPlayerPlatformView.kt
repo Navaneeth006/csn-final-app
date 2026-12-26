@@ -92,8 +92,12 @@ private class RtspPlayerPlatformView(
             MediaPlayer.Event.EndReached -> mapOf("type" to "ended")
             else -> return
         }
-        VlcRecordingRuntime.listener?.invoke(payload)
-        emit(payload["type"] as String, *payload.filterKeys { it != "type" }.map { it.key to it.value }.toTypedArray())
+        val listener = VlcRecordingRuntime.listener
+        if (listener != null) {
+            listener.invoke(payload)
+        } else {
+            emit(payload["type"] as String, *payload.filterKeys { it != "type" }.map { it.key to it.value }.toTypedArray())
+        }
     }
 
     private fun emit(type: String, vararg fields: Pair<String, Any?>) {
@@ -150,10 +154,7 @@ private class RtspPlayerPlatformView(
                     return
                 }
                 try {
-                    val stopped = mediaPlayer.record(null)
-                    VlcRecordingRuntime.recording = false
-                    VlcRecordingRuntime.lastPath = lastRecordPath ?: VlcRecordingRuntime.lastPath
-                    VlcRecordingRuntime.listener?.invoke(mapOf("type" to "recording", "active" to false, "path" to lastRecordPath))
+                    mediaPlayer.record(null)
                     result.success(lastRecordPath)
                 } catch (error: Exception) {
                     result.error("record_stop_failed", error.localizedMessage, null)

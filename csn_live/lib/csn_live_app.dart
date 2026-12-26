@@ -301,6 +301,12 @@ class CsnDataStore extends ChangeNotifier {
     );
   }
 
+  /// Persist the current in-memory lists and notify screens after a rollback.
+  Future<void> persistLocalChanges() async {
+    await _cache();
+    notifyListeners();
+  }
+
   /// Reload the public lists. The live listener keeps them fresh after this.
   Future<void> refresh() async {
     if (!CsnFirebaseBackend.ready) return;
@@ -1843,6 +1849,35 @@ class CsnManage extends StatelessWidget {
     if (r == null) return;
     final edited = r.club, password = r.password;
     final isNew = c == null;
+    final previous = c == null ? null : CsnClub.fromJson(c.toJson());
+    final previousEmail = previous?.email.trim().toLowerCase() ?? '';
+    final loginEmailChanged = previousEmail != edited.email;
+    final replacingExistingLogin =
+        previousEmail.isNotEmpty && loginEmailChanged;
+
+    if (replacingExistingLogin && CsnFirebaseBackend.ready) {
+      try {
+        await CsnFirebaseBackend.saveClubLogin(
+          email: edited.email,
+          password: password,
+          clubId: edited.id,
+        );
+        await CsnFirebaseBackend.deleteClubLogin(
+          email: previousEmail,
+          clubId: edited.id,
+        );
+      } catch (error) {
+        if (context.mounted) {
+          _toast(
+            context,
+            'Could not change the club login email: ${friendlySignInError(error)}',
+            error: true,
+          );
+        }
+        return;
+      }
+    }
+
     if (isNew) {
       store.clubs.add(edited);
     } else {
@@ -1857,6 +1892,21 @@ class CsnManage extends StatelessWidget {
     try {
       await store.save(changedClub: saved);
     } catch (error) {
+      if (isNew) {
+        store.clubs.removeWhere((club) => club.id == edited.id);
+      } else if (previous != null) {
+        final current = store.clubs.where((club) => club.id == previous.id).firstOrNull;
+        if (current != null) {
+          current
+            ..name = previous.name
+            ..about = previous.about
+            ..address = previous.address
+            ..phone = previous.phone
+            ..email = previous.email
+            ..logo = previous.logo;
+        }
+      }
+      await store.persistLocalChanges();
       if (context.mounted) {
         _toast(context, 'Could not save the club: $error', error: true);
       }
@@ -1868,16 +1918,32 @@ class CsnManage extends StatelessWidget {
       }
       return;
     }
+    if (!CsnFirebaseBackend.ready) {
+      if (context.mounted) {
+        _toast(
+          context,
+          'Club saved on this device. A Firebase connection is needed to update the login.',
+          error: true,
+        );
+      }
+      return;
+    }
     try {
-      await CsnFirebaseBackend.saveClubLogin(
-        email: saved.email,
-        password: password,
-        clubId: saved.id,
-      );
+      if (!replacingExistingLogin) {
+        await CsnFirebaseBackend.saveClubLogin(
+          email: saved.email,
+          password: password,
+          clubId: saved.id,
+        );
+      }
       if (!context.mounted) return;
       await _showLoginDetails(
         context,
-        isNew ? 'Club and login saved' : 'New club password saved',
+        isNew
+            ? 'Club and login saved'
+            : loginEmailChanged
+            ? 'Club login email changed'
+            : 'New club password saved',
         saved.email,
         password,
       );
@@ -2036,6 +2102,7 @@ class CsnManage extends StatelessWidget {
       builder: (_) => _EventEditor(store: store, event: e, clubId: c),
     );
     if (r == null) return;
+    final previous = e == null ? null : CsnEvent.fromJson(e.toJson());
     if (e == null) {
       store.events.add(r);
     } else {
@@ -2059,6 +2126,22 @@ class CsnManage extends StatelessWidget {
         // The cloud refused the new event. Remove the local copy so the list
         // shows only events that are saved in Firestore.
         store.discardNewEvent(r);
+      } else if (previous != null) {
+        final current = store.events.where((event) => event.id == previous.id).firstOrNull;
+        if (current != null) {
+          current
+            ..clubId = previous.clubId
+            ..title = previous.title
+            ..about = previous.about
+            ..status = previous.status
+            ..endsAt = previous.endsAt
+            ..autoSchedule = previous.autoSchedule
+            ..kind = previous.kind
+            ..date = previous.date
+            ..youtube = previous.youtube
+            ..thumbnail = previous.thumbnail;
+        }
+        await store.persistLocalChanges();
       }
       if (context.mounted) {
         _toast(
@@ -2121,6 +2204,18 @@ class _ClubEditorState extends State<_ClubEditor> {
 
   void save() {
     if (!(formKey.currentState?.validate() ?? false)) return;
+    final previousEmail = widget.club?.email.trim().toLowerCase() ?? '';
+    final updatedEmail = email.text.trim().toLowerCase();
+    if (previousEmail.isNotEmpty &&
+        previousEmail != updatedEmail &&
+        password.text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Enter a new password to change the login email.'),
+        ),
+      );
+      return;
+    }
     Navigator.pop(context, (
       club: CsnClub(
         id: widget.club?.id ?? 'club_${DateTime.now().millisecondsSinceEpoch}',
@@ -2178,7 +2273,14 @@ class _ClubEditorState extends State<_ClubEditor> {
               ),
               validator: (value) {
                 final text = (value ?? '').trim();
-                if (!isNew && text.isEmpty) return null;
+                if (!isNew && text.isEmpty) {
+                  if (widget.club!.email.trim().isNotEmpty) {
+                    return 'A club login email is required.';
+                  }
+                  return password.text.isEmpty
+                      ? null
+                      : 'Enter an email for the club login.';
+                }
                 return csnEmailError(text);
               },
             ),
