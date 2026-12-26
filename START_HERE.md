@@ -1,5 +1,8 @@
 # CSN.Live — start here
 
+For direct APK/IPA downloads or to start a fresh build, open
+[`DOWNLOAD_BUILDS.md`](DOWNLOAD_BUILDS.md).
+
 | File | What it gives you |
 | --- | --- |
 | `TODO_NEXT.md` | What is left to do, in order. Start here tomorrow. |

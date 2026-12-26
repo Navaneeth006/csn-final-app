@@ -6,6 +6,8 @@ stream with an OBS overlay and the CSN.Live logo.
 
 **What is left to do: `TODO_NEXT.md`.**
 
+**Build and download:** [Android APK and iOS IPA actions](DOWNLOAD_BUILDS.md).
+
 ## Backend
 
 Owner Firebase project: **`csn-live-app-32bf0`** (display name `csn-live-app`),
@@ -33,6 +35,7 @@ See `csn_live/FIREBASE_SETUP.md` for the full setup and helper scripts.
 | `csn_live/scripts/` | Setup and check helpers (`enable-apis`, `auth-status`, `billing-status`, `provision-defaults`, `set-user-role`) |
 | `csn_live/docs/` | Store checklist, Play upload steps, Mac/iPhone guide, iOS signing, test plan |
 | `.github/workflows/` | Android signed build, iOS unsigned IPA, iOS signed IPA, iOS build check |
+| `DOWNLOAD_BUILDS.md` | Direct links and steps to build/download Android and iOS app files |
 
 To work on a MacBook, follow `csn_live/docs/RUN_ON_MAC.md`.
 

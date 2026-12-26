@@ -17,6 +17,7 @@ permissions:
 env:
   PROJECT_DIR: csn_live
   FLUTTER_VERSION: 3.44.2
+  BUILD_NUMBER: ${{ github.run_number }}
 
 jobs:
   ios:
@@ -63,6 +64,7 @@ jobs:
         run: |
           cd "$PROJECT_DIR"
           flutter pub get
+          flutter test --no-pub
           cd ios
           pod install --repo-update
 
@@ -70,7 +72,7 @@ jobs:
         run: |
           set -euo pipefail
           cd "$PROJECT_DIR"
-          flutter build ios --release --no-codesign \
+          flutter build ios --release --no-codesign --build-number "$BUILD_NUMBER" \
             --dart-define-from-file=firebase_defines.json
 
       - name: Pack the unsigned .ipa

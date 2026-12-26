@@ -19,6 +19,7 @@ env:
   PROJECT_DIR: csn_live
   BUNDLE_ID: com.csnlive.app
   FLUTTER_VERSION: 3.44.2
+  BUILD_NUMBER: ${{ github.run_number }}
   EXPORT_METHOD: ${{ inputs.export_method }}
 
 jobs:
@@ -137,7 +138,8 @@ jobs:
           set -euo pipefail
           cd "$PROJECT_DIR"
           flutter pub get
-          flutter build ios --release --no-codesign \
+          flutter test --no-pub
+          flutter build ios --release --no-codesign --build-number "$BUILD_NUMBER" \
             --dart-define-from-file=firebase_defines.json
           xcodebuild -workspace ios/Runner.xcworkspace \
             -scheme Runner \
@@ -166,7 +168,7 @@ jobs:
           name: csn-live-signed-ipa
           path: csn_live/build/ios/ipa/*.ipa
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
 
       - name: Remove the signing keychain and profile
         if: always()
