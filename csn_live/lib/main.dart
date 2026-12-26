@@ -16,6 +16,7 @@ import 'package:ffmpeg_kit_flutter_new_video/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_video/return_code.dart';
 
 import 'camera_config.dart';
+import 'crash_log.dart';
 import 'csn_live_app.dart';
 import 'csn_firebase_backend.dart';
 
@@ -23,8 +24,68 @@ final _rootNavigatorKey = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await CsnFirebaseBackend.initialize();
+  await CrashLog.init();
+  // Show a friendly message in place of a blank or red error screen.
+  ErrorWidget.builder = (details) => const AppErrorView();
+  try {
+    await CsnFirebaseBackend.initialize();
+  } catch (error, stack) {
+    CrashLog.record('startup', error, stack);
+    rethrow;
+  }
   runApp(const RtspStreamerApp());
+}
+
+class AppErrorView extends StatelessWidget {
+  const AppErrorView({super.key});
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.ltr,
+    child: Material(
+      color: const Color(0xFF090909),
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.warning_amber_rounded,
+                color: Color(0xFFFFB8B8),
+                size: 42,
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'This screen had a problem.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Go back and try again. Connect the phone to the same Wi-Fi as the camera. If it still does not work, contact CSN.Live support.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: 13,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextButton(
+                onPressed: () => unawaited(CrashLog.share()),
+                child: const Text('Send app log to support'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class RtspStreamerApp extends StatelessWidget {
@@ -411,6 +472,9 @@ class _CameraPageState extends State<CameraPage> {
           break;
       }
     });
+    if (event['type'] == 'error') {
+      CrashLog.trace('camera stream error: $_error');
+    }
     if (stoppedByNative) {
       scheduleMicrotask(() {
         if (_session != null && _startedAt != null) {
@@ -619,6 +683,16 @@ class _CameraPageState extends State<CameraPage> {
     if (mounted) setState(() => _live = false);
   }
 
+  Future<void> _retryCamera() async {
+    if (!mounted) return;
+    CrashLog.trace('camera: Try again tapped');
+    setState(() {
+      _error = null;
+      _live = false;
+    });
+    await _playerKey.currentState?.reconnect();
+  }
+
   @override
   void dispose() {
     _timer?.cancel();
@@ -723,7 +797,15 @@ class _CameraPageState extends State<CameraPage> {
                       ),
                   ],
                 ),
-                if (_error != null) _ErrorPanel(message: _error!),
+                if (_error != null)
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: _ErrorPanel(
+                        message: _error!,
+                        onRetry: _retryCamera,
+                      ),
+                    ),
+                  ),
                 FilledButton.icon(
                   onPressed: _recording
                       ? _finishRecording
@@ -1104,13 +1186,18 @@ class QrScannerPage extends StatefulWidget {
 
 class _QrScannerPageState extends State<QrScannerPage>
     with WidgetsBindingObserver {
+  static const _wifiHelp =
+      'Connect the phone to the same Wi-Fi as the camera and try again. If it still does not work, contact CSN.Live support.';
   late final MobileScannerController _controller;
   bool _handled = false;
+  bool _loggedCameraError = false;
   DateTime? _lastWrongQr;
+  String? _notice;
 
   @override
   void initState() {
     super.initState();
+    CrashLog.trace('scanner: page opened');
     _controller = MobileScannerController(
       formats: const [BarcodeFormat.qrCode],
       detectionSpeed: DetectionSpeed.noDuplicates,
@@ -1125,18 +1212,29 @@ class _QrScannerPageState extends State<QrScannerPage>
       return;
     }
     try {
+      CrashLog.trace('scanner: camera start requested');
       await _controller.start();
-    } catch (_) {
+      CrashLog.trace('scanner: camera started');
+      if (mounted && _notice != null) setState(() => _notice = null);
+    } catch (error, stack) {
+      CrashLog.record('scanner start', error, stack);
       // The scanner shows its own error message. A failed start must not
       // close the app.
+      if (mounted) {
+        setState(
+          () => _notice =
+              'The phone camera did not open. Allow Camera access for CSN.Live in the phone Settings, then tap Try again. $_wifiHelp',
+        );
+      }
     }
   }
 
   Future<void> _stopCamera() async {
     try {
       await _controller.stop().timeout(const Duration(seconds: 2));
-    } catch (_) {
+    } catch (error, stack) {
       // Stopping an already stopped or disposed camera is not an error.
+      CrashLog.record('scanner stop', error, stack);
     }
   }
 
@@ -1162,21 +1260,19 @@ class _QrScannerPageState extends State<QrScannerPage>
       return;
     }
     _lastWrongQr = now;
+    CrashLog.trace('scanner: QR is not a CSN.Live camera label');
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text(
-            'This QR has no camera link. Use a CSN.Live camera label.',
-          ),
-        ),
-      );
+    // Keep the page open and show a fixed help note in place of a snackbar.
+    setState(
+      () => _notice =
+          'This QR is not a CSN.Live camera label. Use the label printed for your camera. $_wifiHelp',
+    );
   }
 
   Future<void> _open(CameraConfig config) async {
     // Stop the camera before the page closes, so the live view gets the
     // camera and the scanner plugin does not close while it is starting.
+    CrashLog.trace('scanner: camera label read (${config.name})');
     await _stopCamera();
     if (!mounted) return;
     Navigator.of(context).pop(config);
@@ -1201,6 +1297,7 @@ class _QrScannerPageState extends State<QrScannerPage>
 
   @override
   void dispose() {
+    CrashLog.trace('scanner: page closed');
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_controller.dispose());
     super.dispose();
@@ -1218,6 +1315,38 @@ class _QrScannerPageState extends State<QrScannerPage>
             textAlign: TextAlign.center,
             style: TextStyle(color: Color(0xFFAAAAAA)),
           ),
+          if (_notice != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFF2B1113),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.info_outline_rounded,
+                    color: Color(0xFFFFB8B8),
+                    size: 20,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      _notice!,
+                      style: const TextStyle(
+                        color: Color(0xFFFFB8B8),
+                        fontSize: 12,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 18),
           Expanded(
             child: ClipRRect(
@@ -1225,35 +1354,59 @@ class _QrScannerPageState extends State<QrScannerPage>
               child: MobileScanner(
                 controller: _controller,
                 onDetect: _onDetect,
-                errorBuilder: (context, error) => ColoredBox(
-                  color: Colors.black,
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.no_photography_outlined,
-                            color: Colors.white70,
-                            size: 42,
-                          ),
-                          const SizedBox(height: 12),
-                          const Text(
-                            'The camera could not open. Allow Camera access for CSN.Live in the phone Settings, then try again.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: Colors.white70),
-                          ),
-                          const SizedBox(height: 12),
-                          OutlinedButton(
-                            onPressed: () => unawaited(_startCamera()),
-                            child: const Text('Try again'),
-                          ),
-                        ],
+                errorBuilder: (context, error) {
+                  if (!_loggedCameraError) {
+                    _loggedCameraError = true;
+                    CrashLog.record('scanner camera', error);
+                  }
+                  return ColoredBox(
+                    color: Colors.black,
+                    child: Center(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.no_photography_outlined,
+                              color: Colors.white70,
+                              size: 42,
+                            ),
+                            const SizedBox(height: 12),
+                            const Text(
+                              'The camera could not open. Allow Camera access for CSN.Live in the phone Settings, then tap Try again. $_wifiHelp',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: Colors.white70),
+                            ),
+                            const SizedBox(height: 12),
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                OutlinedButton(
+                                  onPressed: () {
+                                    CrashLog.trace(
+                                      'scanner: Try again tapped',
+                                    );
+                                    setState(() => _notice = null);
+                                    unawaited(_startCamera());
+                                  },
+                                  child: const Text('Try again'),
+                                ),
+                                TextButton(
+                                  onPressed: () =>
+                                      unawaited(CrashLog.share()),
+                                  child: const Text('Send app log'),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                ),
+                  );
+                },
               ),
             ),
           ),
@@ -1576,8 +1729,9 @@ class _InfoPanel extends StatelessWidget {
 }
 
 class _ErrorPanel extends StatelessWidget {
-  const _ErrorPanel({required this.message});
+  const _ErrorPanel({required this.message, this.onRetry});
   final String message;
+  final Future<void> Function()? onRetry;
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
@@ -1586,13 +1740,45 @@ class _ErrorPanel extends StatelessWidget {
       color: const Color(0xFF2B1113),
       borderRadius: BorderRadius.circular(12),
     ),
-    child: Text(
-      message,
-      style: const TextStyle(
-        color: Color(0xFFFFB8B8),
-        fontSize: 12,
-        height: 1.4,
-      ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          message,
+          style: const TextStyle(
+            color: Color(0xFFFFB8B8),
+            fontSize: 12,
+            height: 1.4,
+          ),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'Connect the phone to the same Wi-Fi as the camera, then try again. If it still does not work, contact CSN.Live support.',
+          style: TextStyle(
+            color: Colors.white70,
+            fontSize: 12,
+            height: 1.4,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            if (onRetry != null)
+              OutlinedButton.icon(
+                onPressed: () => unawaited(onRetry!()),
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('Try again'),
+              ),
+            TextButton.icon(
+              onPressed: () => unawaited(CrashLog.share()),
+              icon: const Icon(Icons.bug_report_outlined, size: 18),
+              label: const Text('Send app log'),
+            ),
+          ],
+        ),
+      ],
     ),
   );
 }
