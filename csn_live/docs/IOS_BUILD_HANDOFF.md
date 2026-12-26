@@ -2,8 +2,8 @@
 
 Read this before you sit at your friend's Mac. It says what to have ready, and what I need from you.
 
-> **No Apple account yet?** The unsigned `.ipa` is on GitHub Releases (`ios-7`):
-> `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-7`. It has all
+> **No Apple account yet?** The unsigned `.ipa` is on GitHub Releases (`ios-8`):
+> `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-8`. It has all
 > app features. Sign it on Windows or Mac with Sideloadly or AltStore and a free
 > Apple ID. The steps are in `IOS_INSTALL_STEPS.txt` in the release. Use Route A
 > below only when you have the paid Apple Developer Program for TestFlight.

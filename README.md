@@ -66,13 +66,20 @@ To work on a MacBook, follow `csn_live/docs/RUN_ON_MAC.md`.
   writes app errors and scanner steps to `csn_live_crash_log.txt` on the phone;
   **Send app log** shares it. A native camera crash still kills the app before
   Dart writes the log, but the last scanner steps stay in the file.
+- **Event save fix (26 Dec 2026).** The Add/Edit event form checks the title
+  (required, 160 characters or fewer) and the club before it saves. A refused
+  event shows a clear sign-in message and does not stay in the list. The raw
+  error goes to the app log.
 - Android upload key and GitHub Actions are ready. Latest Android release:
-  `android-10` (arm64 APK, AAB, Play Store zip, commit `23123e8`, scanner help
-  and app log):
-  `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-10`.
-- Latest uploaded iOS unsigned release: `ios-7` (unsigned `.ipa`, checksum,
-  install steps, commit `23123e8`, scanner help and app log):
-  `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-7`.
+  `android-11` (arm64 APK, AAB, Play Store zip, commit `33a6614`, event save
+  fix):
+  `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-11`.
+- Latest uploaded iOS unsigned release: `ios-8` (unsigned `.ipa`, checksum,
+  install steps, commit `33a6614`, event save fix):
+  `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-8`.
+- Builds for commit `33a6614` (26 Dec 2026): Android run `51925173569` passed
+  → `android-11`; iOS unsigned run `51925178126` passed → `ios-8`; iOS build
+  check run `51925127670` started on the same push.
 - Builds for commit `23123e8` (26 Dec 2026): Android run `51919859580` passed
   → `android-10`; iOS unsigned run `51919863113` passed → `ios-7`; iOS build
   check run `51919795614` passed.

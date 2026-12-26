@@ -46,6 +46,10 @@ Write down the test number and what happened. A photo of the screen helps.
 
 **Do:** as Admin, add an event for a club with a poster image, a YouTube link and a start and end time.
 **Expect:** the poster shows on the Events screen. The YouTube link opens when tapped.
+**Also check:** tap **Save** in the Add event form with no title. **Expect:** a message says "Enter an event title." and nothing is sent to Firestore.
+**Also check:** use a title with 161 or more characters. **Expect:** a message says to use 160 characters or fewer.
+**Also check:** if Firestore refuses an event, **Expect:** a clear message about signing in as the Admin or the club (not only the raw "permission denied" text), the event does not stay in the list, and the error is in the app log (**Send app log**).
+**Also check:** sign in as a club account and add an event for that club. **Expect:** it saves and appears on the Events screen.
 
 ## Test 6 — Event status changes by time
 

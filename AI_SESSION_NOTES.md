@@ -31,6 +31,38 @@ Updated: 26 Dec 2026
 - Google sign-in is off in Firebase Auth (only Email/Password).
 - Club delete bug fixed: event IDs are copied before the delete loop.
 
+## Event save fix (26 Dec 2026, commit `33a6614`)
+
+- User report: adding an event shows a Firestore permission-denied error.
+- Live checks on the owner project `csn-live-app-32bf0`:
+  - deployed `cloud.firestore` and Storage rules match the repo;
+  - an admin event create, merge-set create and merge update via the REST API
+    all pass (test docs were deleted after the test);
+  - admin token has `admin: true`; `ksa@gmail.com` → `clubId: club_1798223265638`
+    (club KSA exists); `csn@gmail.com` → `clubId: club_1798223323611` (club csn
+    exists). The old seed logins `redtable@` and `citycues@` no longer exist;
+  - the `events` collection was empty, so no event had saved yet.
+- Cause could not be reproduced on the server. With the rules, an event is
+  refused when its data is not valid: empty title, title over 160 characters,
+  a wrong `status`/`kind`, or a club that is not the caller's club. An empty
+  title was easy to send because the event form did not check it.
+- App fix in `csn_live/lib/csn_live_app.dart`:
+  - the event form checks title (required, 1..160 characters) and club before
+    it closes; clear messages for both;
+  - `friendlySaveError` maps `permission-denied` to a clear sign-out/sign-in
+    message, and other common codes to plain text;
+  - `editEvent` rolls back a refused new event with
+    `store.discardNewEvent(r)` and writes the raw error to the crash log
+    (`CrashLog.record('event save', ...)`);
+  - an existing uncommitted edit in the same file (club delete removes the
+    login first) went into the commit. `ios/Runner/AppDelegate.swift`
+    (recording result) is still uncommitted and not in the build.
+- `flutter analyze --no-pub` passes. Builds for commit `33a6614`: Android
+  signed run `51925173569` passed → release `android-11`; iOS unsigned run
+  `51925178126` passed → release `ios-8`; iOS build check run `51925127670`
+  started on the same push.
+- Test storage object and test event docs made during the checks were deleted.
+
 ## Scanner help + app crash log (26 Dec 2026, commit `23123e8`)
 
 - New `csn_live/lib/crash_log.dart`: writes app errors (Flutter errors, async

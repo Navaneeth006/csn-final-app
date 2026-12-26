@@ -45,6 +45,10 @@ CSN.Live brand mark in the top-right of recordings when enabled.
   error panel has **Try again** and **Send app log**. Failed screens show a
   friendly error view. `lib/crash_log.dart` writes app errors and scanner steps
   to `csn_live_crash_log.txt` on the phone.
+- Event save fix (26 Dec 2026): the Add/Edit event form checks the title
+  (required, 160 characters or fewer) and the club before it saves. A refused
+  event shows a clear sign-in message, does not stay in the list, and its raw
+  error goes to the app log.
 - A signed iOS build needs the paid Apple Developer Program and the four iOS
   repository secrets. No store upload has happened yet.
 - No physical-device test has been run yet. See `docs/DEVICE_TEST_PLAN.md`.

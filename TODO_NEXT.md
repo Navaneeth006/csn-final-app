@@ -3,6 +3,33 @@
 Updated: 26 Dec 2026. Full details are in `README.md` and
 `csn_live/FIREBASE_SETUP.md`.
 
+## Done (26 Dec 2026, event save fix)
+
+- **Event save fix (commit `33a6614`).** Live checks of the owner project
+  showed the Firestore rules and the accounts are correct: an admin event
+  create and merge update pass, and the accounts `admin@csnlive.app` (admin),
+  `ksa@gmail.com` and `csn@gmail.com` (club logins) have claims that match
+  their clubs. The app side is now safer:
+  - the Add/Edit event form checks the data before it writes: title is
+    required and must be 160 characters or fewer, the club must exist, and
+    the end time must be after the start time. A bad title no longer reaches
+    Firestore, where the rules answer with "permission denied";
+  - a refused event shows a clear message: sign out, then sign in as the
+    Admin or as the club for this event;
+  - a refused new event is removed from the list again (before, it stayed on
+    the phone until the next cloud update);
+  - the raw error is written to the app log (`CrashLog.record('event save', ...)`).
+- Two edits that were already uncommitted in `csn_live/lib/csn_live_app.dart`
+  (club delete removes the login first) went into this commit. The uncommitted
+  `csn_live/ios/Runner/AppDelegate.swift` recording-result edit was left out of
+  the commit and out of the build.
+- Builds for commit `33a6614` (26 Dec 2026): Android signed run `51925173569`
+  passed → release `android-11`:
+  `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-11`;
+  iOS unsigned run `51925178126` passed → release `ios-8`:
+  `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-8`;
+  iOS build check run `51925127670` started on the same push.
+
 ## Done (26 Dec 2026, later)
 
 - **Scanner help and app crash log (commit `23123e8`).**

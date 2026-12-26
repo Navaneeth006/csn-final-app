@@ -48,9 +48,9 @@ page.
 
 GitHub **Actions > Android signed build > Run workflow**, tick **create_release**.
 The workflow builds the signed APK, AAB and `android-play-upload.zip` and attaches
-them to a GitHub Release. The current release is `android-10` (commit
-`23123e8`, scanner help and app log):
-`https://github.com/Navaneeth006/csn-final-app/releases/tag/android-10`.
+them to a GitHub Release. The current release is `android-11` (commit
+`33a6614`, event save fix):
+`https://github.com/Navaneeth006/csn-final-app/releases/tag/android-11`.
 See `docs/PLAY_UPLOAD_STEPS.md`.
 
 ## Publish an iOS build (unsigned)
@@ -58,9 +58,9 @@ See `docs/PLAY_UPLOAD_STEPS.md`.
 GitHub **Actions > iOS unsigned IPA > Run workflow**, tick **create_release**.
 The macOS runner builds the full iOS app with `firebase_defines.json` and no
 signing, packs `csn-live-unsigned.ipa`, and attaches it to a GitHub Release with
-`SHA256SUMS.txt` and `IOS_INSTALL_STEPS.txt`. The current release is `ios-7`
-(commit `23123e8`, scanner help and app log):
-`https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-7`.
+`SHA256SUMS.txt` and `IOS_INSTALL_STEPS.txt`. The current release is `ios-8`
+(commit `33a6614`, event save fix):
+`https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-8`.
 
 The `.ipa` is not signed by Apple, so an iPhone cannot install it straight from
 Files. Sign it with a free Apple ID on Windows or Mac with Sideloadly or AltStore
