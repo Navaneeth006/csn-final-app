@@ -4,6 +4,8 @@ You need a Mac for the iOS app. Windows cannot build it. Use this guide on your 
 
 The finished app is not a file that you copy to the phone. You build it on the Mac and the Mac installs it on the phone.
 
+> **Latest code (26 Dec 2026):** the scanner crash is fixed (`mobile_scanner` 7.5.1). If you already cloned the repo on the Mac, run `git pull` in the project folder, then run `flutter pub get` and `cd ios && pod install` again. Do this after every `git pull` that changes `pubspec.yaml` or `lib/`.
+
 ---
 
 ## Part 1 — Get the code on the Mac
@@ -117,7 +119,9 @@ Do these one time.
 
    Pick the iPhone when Flutter asks. The first install takes 3 to 8 minutes.
 
-   Use this Terminal command every time. The Xcode Run button skips `firebase_defines.json`, so the app starts without Firebase and the default logins fail.
+   Use this Terminal command every time. The Xcode Run button skips `firebase_defines.json`, so the app starts without Firebase and the default logins fail. The Terminal also shows the error messages. If the app stops, copy the last 30 lines.
+
+   The iPhone simulator has no camera. To test the QR scanner, run on a real iPhone.
 
 5. First launch on the phone: open **Settings → General → VPN & Device Management**, tap your friend's Apple ID, and tap **Trust**.
 

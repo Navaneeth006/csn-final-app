@@ -1,6 +1,6 @@
 # CSN.Live — session notes
 
-Updated: 23 Dec 2026
+Updated: 26 Dec 2026
 
 ## Live now (owner account)
 
@@ -31,15 +31,40 @@ Updated: 23 Dec 2026
 - Google sign-in is off in Firebase Auth (only Email/Password).
 - Club delete bug fixed: event IDs are copied before the delete loop.
 
-## Builds running (evening 25 Dec 2026)
+## Scanner crash fix (26 Dec 2026)
+
+- User reported: the app crashes when the scanner opens and a generated camera
+  QR is scanned.
+- Root cause: `mobile_scanner` **7.5.0** had known crash bugs in the plugin:
+  - Android: crash when listing cameras in `start()` (#1873), stopping or
+    disposing the scanner while CameraX is still loading (#1886), stop during a
+    pending start.
+  - iOS: `releaseCamera()` called `stopRunning()` on the main thread, so iOS
+    could kill the app (watchdog, #1870); events stream recreated on `stop()`
+    caused a fatal "No active stream to cancel" (#1871).
+  All fixed in **7.5.1** (pub.dev, 11 Dec 2026).
+- Fix: `mobile_scanner: ^7.5.1` in `csn_live/pubspec.yaml` and
+  `pubspec.lock` (7.5.1). `QrScannerPage` in `csn_live/lib/main.dart` now uses
+  its own `MobileScannerController`, reads only QR codes, stops the camera
+  before it pops, handles app pause/resume, has an error panel with **Try
+  again**, and throttles the wrong-QR snackbar.
+- `flutter pub get` and `flutter analyze --no-pub` pass.
+- iOS unsigned run `51905045817` passed → release `ios-5` (26 Dec 2026).
+- Docs updated: `README.md`, `START_HERE.md`, `TODO_NEXT.md`, this file,
+  `csn_live/README.md`, `csn_live/docs/RUN_ON_MAC.md`,
+  `csn_live/docs/DEVICE_TEST_PLAN.md`.
+- Next: user will pull the repo on a MacBook and run the iOS app there. See
+  `csn_live/docs/RUN_ON_MAC.md`.
+
+## Builds (25 Dec 2026)
 
 - Commit `46d7e4c` calls the two functions over HTTPS instead of the
   `cloud_functions` plugin (the plugin needed a newer iOS Firebase SDK than
   `firebase_storage` allows, which broke the iOS build).
 - Android run `51793314161` passed → release `android-8`. iOS check
-  `51793283063` passed. iOS unsigned run `51793324309` was still queued. Latest
-  uploaded releases: `android-8`, `ios-5`. Check the iOS run first, then update
-  the iOS release links. Task list: `TODO_NEXT.md`.
+  `51793283063` passed. iOS unsigned run `51905045817` passed → release
+  `ios-5`. Latest uploaded releases: `android-8`, `ios-5`. Task list:
+  `TODO_NEXT.md`.
 
 ## Waiting
 

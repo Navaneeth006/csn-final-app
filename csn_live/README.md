@@ -38,9 +38,12 @@ CSN.Live brand mark in the top-right of recordings when enabled.
   live on Blaze: Auth, Firestore and Cloud Storage are set up and the client
   values are in `firebase_defines.json`.
 - Android signed build and iOS compile check run on GitHub Actions.
+- Scanner crash fixed (26 Dec 2026): `mobile_scanner` 7.5.1, own camera
+  controller, stop before close, error panel with **Try again**.
 - A signed iOS build needs the paid Apple Developer Program and the four iOS
   repository secrets. No store upload has happened yet.
 - No physical-device test has been run yet. See `docs/DEVICE_TEST_PLAN.md`.
+- To work on a MacBook, follow `docs/RUN_ON_MAC.md`.
 
 ## File map
 

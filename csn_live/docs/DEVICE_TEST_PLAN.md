@@ -55,7 +55,9 @@ Write down the test number and what happened. A photo of the screen helps.
 ## Test 7 — QR scan
 
 **Do:** Home → the scan icon in the top bar → allow the camera → point it at the camera QR label.
-**Expect:** the camera setup screen opens with the name and the stream link already filled in.
+**Expect:** the scanner closes and the live view opens for that camera. No crash.
+**Also check:** scan a QR that is not a CSN.Live camera label. **Expect:** a message says the QR has no camera link, and the app stays open.
+**Also check:** deny the camera permission. **Expect:** a panel says the camera could not open, with a **Try again** button. No crash.
 
 ## Test 8 — Camera link accepted
 

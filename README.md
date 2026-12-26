@@ -34,7 +34,9 @@ See `csn_live/FIREBASE_SETUP.md` for the full setup and helper scripts.
 | `csn_live/docs/` | Store checklist, Play upload steps, Mac/iPhone guide, iOS signing, test plan |
 | `.github/workflows/` | Android signed build, iOS unsigned IPA, iOS signed IPA, iOS build check |
 
-## Current state (25 Dec 2026)
+To work on a MacBook, follow `csn_live/docs/RUN_ON_MAC.md`.
+
+## Current state (26 Dec 2026)
 
 - Backend is complete on the owner project: Auth, Firestore, Storage, rules,
   staff accounts and starter data are live. Blaze is on. Only Email/Password
@@ -51,17 +53,21 @@ See `csn_live/FIREBASE_SETUP.md` for the full setup and helper scripts.
   Home, events, club and event detail screens refresh every 30 seconds.
 - The **Open-source licenses** button is removed from Account access.
 - Club delete bug fixed (event IDs are copied before the delete loop).
+- **Scanner crash fixed (26 Dec 2026).** `mobile_scanner` is now **7.5.1**
+  (7.5.0 had known Android and iOS crashes when the camera starts or closes).
+  The scan page now has its own camera controller, stops the camera before it
+  closes, reads only QR codes, shows a readable error panel with **Try again**
+  if the camera cannot open, and does not repeat the wrong-QR message.
 - Android upload key and GitHub Actions are ready. Latest Android release:
   `android-8` (arm64 APK, AAB, Play Store zip, commit `46d7e4c`):
   `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-8`.
 - Latest uploaded iOS unsigned release: `ios-5` (unsigned `.ipa`, checksum,
   install steps):
   `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-5`.
-- Builds for commit `46d7e4c` (HTTPS call to the functions; fixes the iOS build):
-  Android run `51793314161` passed and published `android-8`. The iOS compile
-  check passed. The iOS unsigned run `51793324309` is queued; when it passes a
-  new `ios-*` release is published. Update the iOS link above to that tag. See
-  `TODO_NEXT.md`.
+- Builds: Android run `51793314161` passed and published `android-8`
+  (commit `46d7e4c`, 25 Dec 2026). iOS unsigned run `51905045817` passed and
+  published `ios-5` (commit `b5dc247`, 26 Dec 2026). Check the Actions page for
+  the newest runs from the scanner fix. See `TODO_NEXT.md`.
 - An iPhone needs re-signing of the unsigned `.ipa` with a free Apple ID
   (Sideloadly or AltStore); see `IOS_INSTALL_STEPS.txt` in the release. A signed
   iOS `.ipa` for TestFlight or the App Store needs the paid Apple Developer

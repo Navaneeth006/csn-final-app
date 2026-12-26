@@ -26,9 +26,12 @@
   `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-5`. To install
   it on an iPhone, sign it with a free Apple ID through Sideloadly or AltStore
   (`IOS_INSTALL_STEPS.txt` in the release).
-- Android release `android-8` is published (commit `46d7e4c`). The iOS compile
-  check passed; the iOS unsigned run `51793324309` is queued and will publish
-  the next `ios-*` tag. See `TODO_NEXT.md`.
+- Club delete crash and scanner crash are fixed. `mobile_scanner` is 7.5.1.
+  The scan page stops the camera before it closes and shows a **Try again**
+  panel if the camera cannot open.
+- To run the app on a MacBook and an iPhone, follow
+  `csn_live/docs/RUN_ON_MAC.md`. Run `git pull`, `flutter pub get` and
+  `cd ios && pod install` before `flutter run`.
 - No signed iOS `.ipa` for TestFlight or the App Store yet: it needs the paid
   Apple Developer Program and the four iOS secrets (`ios-ipa.yml`).
 - The app has not been tested on a real phone yet. See

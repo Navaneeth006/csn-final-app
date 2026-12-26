@@ -1102,8 +1102,110 @@ class QrScannerPage extends StatefulWidget {
   State<QrScannerPage> createState() => _QrScannerPageState();
 }
 
-class _QrScannerPageState extends State<QrScannerPage> {
+class _QrScannerPageState extends State<QrScannerPage>
+    with WidgetsBindingObserver {
+  late final MobileScannerController _controller;
   bool _handled = false;
+  DateTime? _lastWrongQr;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = MobileScannerController(
+      formats: const [BarcodeFormat.qrCode],
+      detectionSpeed: DetectionSpeed.noDuplicates,
+    );
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  Future<void> _startCamera() async {
+    if (_handled ||
+        _controller.value.isRunning ||
+        _controller.value.isStarting) {
+      return;
+    }
+    try {
+      await _controller.start();
+    } catch (_) {
+      // The scanner shows its own error message. A failed start must not
+      // close the app.
+    }
+  }
+
+  Future<void> _stopCamera() async {
+    try {
+      await _controller.stop().timeout(const Duration(seconds: 2));
+    } catch (_) {
+      // Stopping an already stopped or disposed camera is not an error.
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_handled || !_controller.value.hasCameraPermission) return;
+    switch (state) {
+      case AppLifecycleState.resumed:
+        unawaited(_startCamera());
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+        unawaited(_stopCamera());
+      case AppLifecycleState.detached:
+        break;
+    }
+  }
+
+  void _showWrongQr() {
+    final now = DateTime.now();
+    if (_lastWrongQr != null &&
+        now.difference(_lastWrongQr!) < const Duration(seconds: 2)) {
+      return;
+    }
+    _lastWrongQr = now;
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text(
+            'This QR has no camera link. Use a CSN.Live camera label.',
+          ),
+        ),
+      );
+  }
+
+  Future<void> _open(CameraConfig config) async {
+    // Stop the camera before the page closes, so the live view gets the
+    // camera and the scanner plugin does not close while it is starting.
+    await _stopCamera();
+    if (!mounted) return;
+    Navigator.of(context).pop(config);
+  }
+
+  void _onDetect(BarcodeCapture capture) {
+    if (_handled || !mounted) return;
+    CameraConfig? config;
+    for (final barcode in capture.barcodes) {
+      final value = barcode.rawValue?.trim();
+      if (value == null || value.isEmpty) continue;
+      config = CameraConfig.decodeQr(value);
+      if (config != null) break;
+    }
+    if (config == null) {
+      _showWrongQr();
+      return;
+    }
+    _handled = true;
+    unawaited(_open(config));
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(_controller.dispose());
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Scan camera QR')),
@@ -1121,25 +1223,37 @@ class _QrScannerPageState extends State<QrScannerPage> {
             child: ClipRRect(
               borderRadius: BorderRadius.circular(20),
               child: MobileScanner(
-                onDetect: (capture) {
-                  if (_handled || capture.barcodes.isEmpty) return;
-                  final value = capture.barcodes.first.rawValue?.trim();
-                  final config = value == null
-                      ? null
-                      : CameraConfig.decodeQr(value);
-                  if (config == null) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'This QR has no camera link. Use a CSN.Live camera label.',
-                        ),
+                controller: _controller,
+                onDetect: _onDetect,
+                errorBuilder: (context, error) => ColoredBox(
+                  color: Colors.black,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.no_photography_outlined,
+                            color: Colors.white70,
+                            size: 42,
+                          ),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'The camera could not open. Allow Camera access for CSN.Live in the phone Settings, then try again.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Colors.white70),
+                          ),
+                          const SizedBox(height: 12),
+                          OutlinedButton(
+                            onPressed: () => unawaited(_startCamera()),
+                            child: const Text('Try again'),
+                          ),
+                        ],
                       ),
-                    );
-                    return;
-                  }
-                  _handled = true;
-                  Navigator.of(context).pop(config);
-                },
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
