@@ -20,10 +20,10 @@
 - Cloud Functions `setClubLogin` and `deleteClubLogin` are live. Admin can add
   a club and its login in one step, and reset a club password.
 - Android signing key, GitHub Actions and store packaging are ready. Latest
-  signed release: `android-8`:
-  `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-8`.
-- Latest uploaded iOS unsigned build: `ios-5`:
-  `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-5`. To install
+  signed release: `android-9` (scanner fix, commit `57d6a0c`):
+  `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-9`.
+- Latest uploaded iOS unsigned build: `ios-6` (scanner fix, commit `57d6a0c`):
+  `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-6`. To install
   it on an iPhone, sign it with a free Apple ID through Sideloadly or AltStore
   (`IOS_INSTALL_STEPS.txt` in the release).
 - Club delete crash and scanner crash are fixed. `mobile_scanner` is 7.5.1.

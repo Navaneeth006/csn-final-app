@@ -16,11 +16,15 @@ Updated: 26 Dec 2026. Full details are in `README.md` and
   - shows the wrong-QR message at most once every 2 seconds;
   - handles app pause/resume safely.
 - `flutter pub get` and `flutter analyze --no-pub` pass with 7.5.1.
-- iOS unsigned release `ios-5` is published (run `51905045817`, 26 Dec 2026):
-  `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-5`.
-- The iOS release links in `README.md`, `START_HERE.md`, `AI_SESSION_NOTES.md`,
+- Builds for commit `57d6a0c` (26 Dec 2026) all passed:
+  - Android signed build run `51912152457` → release `android-9`:
+    `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-9`.
+  - iOS build check run `51912142706` → passed.
+  - iOS unsigned run `51912155605` → release `ios-6`:
+    `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-6`.
+- The release links in `README.md`, `START_HERE.md`, `AI_SESSION_NOTES.md`,
   `csn_live/FIREBASE_SETUP.md`, `csn_live/docs/IOS_BUILD_HANDOFF.md` and
-  `csn_live/docs/STORE_RELEASE_CHECKLIST.md` point to `ios-5`.
+  `csn_live/docs/STORE_RELEASE_CHECKLIST.md` point to `android-9` and `ios-6`.
 - `csn_live/docs/RUN_ON_MAC.md` and `csn_live/docs/DEVICE_TEST_PLAN.md` are
   updated for the MacBook and the new scanner behaviour.
 
@@ -39,16 +43,16 @@ Updated: 26 Dec 2026. Full details are in `README.md` and
 - Android release `android-8` (commit `46d7e4c`):
   `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-8`.
 
-## 1. Check the new builds (do this first)
+## 1. Install the scanner-fix builds on the phones
 
-1. Open https://github.com/Navaneeth006/csn-final-app/actions and check the
-   latest runs: **iOS build check**, **iOS unsigned IPA** and
-   **Android signed build** for the scanner fix.
-2. If the iOS unsigned run passed, a new `ios-*` release is on the Releases
-   page. Copy its link and update the iOS release links in the docs (search for
-   `ios-5`).
-3. If the Android run passed, a new `android-*` release is on the Releases page.
-   Download the arm64 APK and install it on the Android phone.
+1. Android: download `csn-live-release-arm64.apk` from release `android-9`
+   (`https://github.com/Navaneeth006/csn-final-app/releases/tag/android-9`) and
+   install it. Open the scanner and scan a camera QR.
+2. iPhone: download `csn-live-unsigned.ipa` from release `ios-6`
+   (`https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-6`), sign it
+   with Sideloadly or AltStore (free Apple ID), and run the same scanner test.
+   Or run the app from the MacBook (section 2).
+3. If the scanner still stops, copy the error from `flutter run` or `adb logcat`.
 
 ## 2. Run the app on the MacBook (iOS work)
 

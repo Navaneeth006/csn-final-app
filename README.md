@@ -59,15 +59,15 @@ To work on a MacBook, follow `csn_live/docs/RUN_ON_MAC.md`.
   closes, reads only QR codes, shows a readable error panel with **Try again**
   if the camera cannot open, and does not repeat the wrong-QR message.
 - Android upload key and GitHub Actions are ready. Latest Android release:
-  `android-8` (arm64 APK, AAB, Play Store zip, commit `46d7e4c`):
-  `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-8`.
-- Latest uploaded iOS unsigned release: `ios-5` (unsigned `.ipa`, checksum,
-  install steps):
-  `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-5`.
-- Builds: Android run `51793314161` passed and published `android-8`
-  (commit `46d7e4c`, 25 Dec 2026). iOS unsigned run `51905045817` passed and
-  published `ios-5` (commit `b5dc247`, 26 Dec 2026). Check the Actions page for
-  the newest runs from the scanner fix. See `TODO_NEXT.md`.
+  `android-9` (arm64 APK, AAB, Play Store zip, commit `57d6a0c`, scanner fix):
+  `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-9`.
+- Latest uploaded iOS unsigned release: `ios-6` (unsigned `.ipa`, checksum,
+  install steps, commit `57d6a0c`, scanner fix):
+  `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-6`.
+- Builds for commit `57d6a0c` (26 Dec 2026): Android run `51912152457` passed
+  → `android-9`; iOS build check run `51912142706` passed; iOS unsigned run
+  `51912155605` passed → `ios-6`. Earlier: `android-8` (run `51793314161`),
+  `ios-5` (run `51905045817`). See `TODO_NEXT.md`.
 - An iPhone needs re-signing of the unsigned `.ipa` with a free Apple ID
   (Sideloadly or AltStore); see `IOS_INSTALL_STEPS.txt` in the release. A signed
   iOS `.ipa` for TestFlight or the App Store needs the paid Apple Developer

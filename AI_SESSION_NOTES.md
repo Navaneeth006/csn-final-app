@@ -49,7 +49,12 @@ Updated: 26 Dec 2026
   before it pops, handles app pause/resume, has an error panel with **Try
   again**, and throttles the wrong-QR snackbar.
 - `flutter pub get` and `flutter analyze --no-pub` pass.
-- iOS unsigned run `51905045817` passed → release `ios-5` (26 Dec 2026).
+- Builds for commit `57d6a0c` (26 Dec 2026) all passed:
+  - Android signed build run `51912152457` → release `android-9`;
+  - iOS build check run `51912142706` → passed;
+  - iOS unsigned run `51912155605` → release `ios-6`.
+- Latest releases: `android-9`, `ios-6` (both have the scanner fix).
+  Earlier: `android-8`, `ios-5`.
 - Docs updated: `README.md`, `START_HERE.md`, `TODO_NEXT.md`, this file,
   `csn_live/README.md`, `csn_live/docs/RUN_ON_MAC.md`,
   `csn_live/docs/DEVICE_TEST_PLAN.md`.
@@ -63,7 +68,7 @@ Updated: 26 Dec 2026
   `firebase_storage` allows, which broke the iOS build).
 - Android run `51793314161` passed → release `android-8`. iOS check
   `51793283063` passed. iOS unsigned run `51905045817` passed → release
-  `ios-5`. Latest uploaded releases: `android-8`, `ios-5`. Task list:
+  `ios-5`. Releases at that time: `android-8`, `ios-5`. Task list:
   `TODO_NEXT.md`.
 
 ## Waiting
@@ -84,7 +89,7 @@ Updated: 26 Dec 2026
   firebase deploy --only functions --project csn-live-app-32bf0 --force`.
 - Release `android-6` published 25 Dec 2026 with the signed arm64 APK, AAB,
   Play Store zip and SHA256SUMS.txt.
-- Release `ios-5` published 25 Dec 2026 with the unsigned iOS `.ipa`,
+- Release `ios-5` published 26 Dec 2026 with the unsigned iOS `.ipa`,
   SHA256SUMS.txt and IOS_INSTALL_STEPS.txt.
 - Repo: `https://github.com/Navaneeth006/csn-final-app`.
 
