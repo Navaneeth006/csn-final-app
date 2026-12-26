@@ -187,7 +187,8 @@ private final class RtspStreamerPlayerView: NSObject, FlutterPlatformView, Flutt
     case "startRecording":
       guard let directory = args["directory"] as? String else { result(false); return }
       lastRecordingPath = nil
-      result(!player.startRecording(atPath: directory))
+      // MobileVLCKit returns true when recording starts successfully.
+      result(player.startRecording(atPath: directory))
     case "stopRecording":
       _ = player.stopRecording()
       result(lastRecordingPath as Any? ?? NSNull())
