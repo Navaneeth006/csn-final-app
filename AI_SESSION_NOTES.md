@@ -252,3 +252,17 @@ Updated: 26 Dec 2026
 - `DOWNLOAD_BUILDS.md`, `START_HERE.md`, root `README.md`, `csn_live/README.md`, and `csn_live/FIREBASE_SETUP.md` now identify `android-16` as the current Android release.
 - The iOS compile check passed for the updated source, but this workspace did not produce or publish a new IPA. The existing `ios-11` release is still the latest downloadable iOS artifact.
 - Real-device verification of overlay alignment, recording, gallery save, share, and playback remains outstanding. The release build is available for the user to test; no camera or account credentials were committed.
+
+## Android update analysis (27 Dec 2026, commits `7e04b1d`, `042c052`, `48fc35c`)
+
+- Local branch `final` matches GitHub `final/main` at `48fc35c`. Working tree clean. New GitHub release `android-16` (local signed build 21 APK is in `dist/csn-live-release-arm64-build21.apk`). iOS release is still `ios-11` (no new IPA).
+- `7e04b1d` (code + docs):
+  - `lib/main.dart`: LIVE now needs a video output. `Playing` alone is not enough; `videoOutputPending` counts as LIVE with default aspect ratio. New `videoOutputLost` event sets OFFLINE. Player retries: auto → RTSP/TCP hardware decode → RTSP/TCP software decode, then a clear error. Logs include track state and output counts, buffering lines rate-limited (5 s).
+  - Recording checks: waits for the first overlay frame (2 s), fails with a clear message when an overlay produced zero frames, checks camera source and final MP4 are non-empty, writes start/finalize errors to the app log.
+  - Overlay: Android view scales canvas and bitmap to keep the full aspect ratio, reports main-page/HTTP load errors; iOS caps frames at 1280 points and reports navigation errors; camera page adds **Reload overlay**.
+  - Scanner: Back button stops the scanner before leaving (`_cancelScan`).
+  - Recordings library: lists only non-empty `CSNLive_*.mp4`, adds **Share recording** and **Save a copy to gallery**, shows a **Try again** screen when loading fails.
+  - Native Android (`RtspPlayerPlatformView.kt`): selects the video track before play and after Playing, emits `videoOutput`/`videoOutputPending` from the Vout count, `hardwareDecoder` option, video track logging.
+- `042c052`: Android workflow uses version code `2000 + run_number` so GitHub builds upgrade local build 21 (android-16 = version code 2016).
+- `48fc35c`: docs only (README, app README, START_HERE, DOWNLOAD_BUILDS, FIREBASE_SETUP, this file) point to `android-16`.
+- iOS: Swift overlay changes (`AppDelegate.swift`) are in the repo and the iOS compile check passed on CI, but no new IPA was built or published and the Mac compile test is still pending. Real-phone camera/overlay/record/share test is still pending.
