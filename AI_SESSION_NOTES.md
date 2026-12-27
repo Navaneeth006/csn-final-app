@@ -244,3 +244,11 @@ Updated: 26 Dec 2026
 - Flutter analyzer: no issues. Existing tests: 6 passed. Android arm64 release build 21 compiled.
 - Artifact: `dist/csn-live-release-arm64-build21.apk`; SHA-256: `d3d1cb0f52828f9756c579e796995613c2d8c2c3af59835037314e7690db9199`.
 - Need physical-device validation of overlay appearance and composition, record/stop, gallery save, share, and the saved MP4. No store release or GitHub push was done.
+
+## GitHub publication follow-up (27 Dec 2026)
+
+- The reviewed app and documentation changes are committed as `7e04b1d` (`Fix overlay capture and recording library workflow`). The Android workflow version-code fix is `042c052` (`Keep Android release version codes upgradeable`).
+- Android release tag `android-16` builds those changes with Android version code 2016. The GitHub Actions release run completed successfully and published the signed arm64 APK, AAB, `android-play-upload.zip`, and `SHA256SUMS.txt` at `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-16`.
+- `DOWNLOAD_BUILDS.md`, `START_HERE.md`, root `README.md`, `csn_live/README.md`, and `csn_live/FIREBASE_SETUP.md` now identify `android-16` as the current Android release.
+- The iOS compile check passed for the updated source, but this workspace did not produce or publish a new IPA. The existing `ios-11` release is still the latest downloadable iOS artifact.
+- Real-device verification of overlay alignment, recording, gallery save, share, and playback remains outstanding. The release build is available for the user to test; no camera or account credentials were committed.

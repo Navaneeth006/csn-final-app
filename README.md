@@ -81,6 +81,7 @@ Flutter writes the arm64 APK under `csn_live/build/app/outputs/flutter-apk/`. Th
 - Local Android build 21 contains the positive-video-output LIVE fix and recording checks. Its APK and checksum are listed below.
 - The user reports that the camera image is visible, while the app incorrectly marked it offline when dimensions were pending. Build 21 changes that status rule. A physical phone check of the record button, start/stop, overlay composition, gallery save, share action, and playback of the saved MP4 is still required.
 - Android signed APK, AAB, checksum and Play Store package are published from the existing GitHub Actions workflow when an `android-*` release tag is pushed.
+- Latest signed GitHub Android release: [android-16](https://github.com/Navaneeth006/csn-final-app/releases/tag/android-16). It includes the APK, AAB, checksum file, and Play Store package. The workflow sets Android version code 2016 so it upgrades the local build 21.
 - Existing public club/event and Firebase flows were not changed as part of this update.
 - `flutter analyze --no-pub` reports no issues and all six existing Flutter tests pass. Android arm64 build 21 compiled successfully. The Android phone camera/record/share workflow still needs a physical-device run.
 

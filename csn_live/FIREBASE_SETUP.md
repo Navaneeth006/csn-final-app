@@ -48,9 +48,9 @@ page.
 
 GitHub **Actions > Android signed build > Run workflow**, tick **create_release**.
 The workflow builds the signed APK, AAB and `android-play-upload.zip` and attaches
-them to a GitHub Release. The current release is `android-14` (commit
-`e79dfb2`, scanner-to-camera rebuild):
-`https://github.com/Navaneeth006/csn-final-app/releases/tag/android-14`.
+them to a GitHub Release. The current release is `android-16` (overlay,
+scanner and recording workflow, Android version code 2016):
+`https://github.com/Navaneeth006/csn-final-app/releases/tag/android-16`.
 See `docs/PLAY_UPLOAD_STEPS.md`.
 
 ## Publish an iOS build (unsigned)
