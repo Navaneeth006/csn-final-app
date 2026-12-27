@@ -91,6 +91,8 @@ private final class CsnBrowserOverlayView: NSObject, FlutterPlatformView, Flutte
     case "stopCapture":
       captureTimer?.invalidate(); captureTimer = nil
       result(["count": frameCount, "directory": captureDirectory?.path ?? ""])
+    case "captureFrameCount":
+      result(frameCount)
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -104,8 +106,19 @@ private final class CsnBrowserOverlayView: NSObject, FlutterPlatformView, Flutte
     webView.takeSnapshot(with: configuration) { [weak self] image, error in
       guard let self else { return }
       self.captureInFlight = false
-      guard let image, let data = image.pngData() else {
+      guard let image else {
         if let error { self.eventSink?(["type": "captureError", "message": error.localizedDescription]) }
+        return
+      }
+      let scale = min(1.0, 1280.0 / max(image.size.width, image.size.height))
+      let targetSize = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+      let format = UIGraphicsImageRendererFormat.default()
+      format.scale = 1
+      format.opaque = false
+      let renderer = UIGraphicsImageRenderer(size: targetSize, format: format)
+      let resizedImage = renderer.image { _ in image.draw(in: CGRect(origin: .zero, size: targetSize)) }
+      guard let data = resizedImage.pngData() else {
+        self.eventSink?(["type": "captureError", "message": "Could not encode an OBS overlay frame."])
         return
       }
       let file = directory.appendingPathComponent(String(format: "frame_%06d.png", self.frameCount))
@@ -122,6 +135,31 @@ private final class CsnBrowserOverlayView: NSObject, FlutterPlatformView, Flutte
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
     webView.evaluateJavaScript("document.documentElement.style.background='transparent';document.body.style.background='transparent';document.body.style.margin='0';document.body.style.overflow='hidden';")
     eventSink?(["type": "loaded"])
+  }
+
+  func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+    emitOverlayLoadError()
+  }
+
+  func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+    emitOverlayLoadError()
+  }
+
+  func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+    if navigationResponse.isForMainFrame,
+       let response = navigationResponse.response as? HTTPURLResponse,
+       response.statusCode >= 400 {
+      emitOverlayLoadError()
+      decisionHandler(.cancel)
+      return
+    }
+    decisionHandler(.allow)
+  }
+
+  private func emitOverlayLoadError() {
+    DispatchQueue.main.async { [weak self] in
+      self?.eventSink?(["type": "loadError", "message": "OBS overlay could not load. Check the overlay link and internet connection."])
+    }
   }
 
   func dispose() {

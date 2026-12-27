@@ -373,6 +373,7 @@ class _CameraPageState extends State<CameraPage> {
   static const _service = MethodChannel('csn_live/recording_service');
   bool _live = false, _recording = false, _muted = false, _saving = false;
   bool _overlayReady = false;
+  String? _overlayError;
   double _ratio = 16 / 9;
   double _videoWidth = 0;
   late double _overlayScale;
@@ -448,12 +449,23 @@ class _CameraPageState extends State<CameraPage> {
           _error = null;
           break;
         case 'playing':
+          // LibVLC's Playing state can also describe audio-only playback or a
+          // stream whose video decoder has not produced a picture yet.
+          break;
+        case 'videoOutput':
           _live = true;
           _error = null;
           final w = (event['width'] as num?)?.toDouble() ?? 0;
           final h = (event['height'] as num?)?.toDouble() ?? 0;
           if (w > 0) _videoWidth = w;
           if (w > 0 && h > 0) _ratio = w / h;
+          break;
+        case 'videoOutputLost':
+          if (_live) {
+            _live = false;
+            _error =
+                'The camera stopped sending video. Try the connection again.';
+          }
           break;
         case 'recording':
           _recording = event['active'] == true;
@@ -496,7 +508,9 @@ class _CameraPageState extends State<CameraPage> {
       await cameraDir.create(recursive: true);
       if (widget.config.overlayUrl.isNotEmpty) {
         if (!_overlayReady) {
-          throw StateError('Wait for the OBS overlay to finish loading.');
+          throw StateError(
+            _overlayError ?? 'Wait for the OBS overlay to finish loading.',
+          );
         }
         await _overlayKey.currentState?.startCapture(session.path);
       }
@@ -504,6 +518,7 @@ class _CameraPageState extends State<CameraPage> {
           await _playerKey.currentState?.startRecording(cameraDir.path) ??
           false;
       if (!ok) throw StateError('LibVLC could not start camera recording.');
+      CrashLog.trace('recording: camera capture started');
       if (Platform.isAndroid) {
         await _service.invokeMethod<bool>('start', {'directory': session.path});
       }
@@ -525,6 +540,7 @@ class _CameraPageState extends State<CameraPage> {
         }
       });
     } catch (e) {
+      CrashLog.record('recording start', e);
       try {
         await _overlayKey.currentState?.stopCapture();
       } catch (_) {}
@@ -534,7 +550,18 @@ class _CameraPageState extends State<CameraPage> {
           await _service.invokeMethod<void>('stop');
         } catch (_) {}
       }
-      if (mounted) setState(() => _error = 'Could not start recording: $e');
+      if (mounted) {
+        final message = '$e'.replaceFirst('Bad state: ', '');
+        if (message.toLowerCase().contains('overlay')) {
+          setState(() {
+            _overlayReady = false;
+            _overlayError = message;
+            _error = null;
+          });
+        } else {
+          setState(() => _error = 'Could not start recording: $message');
+        }
+      }
     }
   }
 
@@ -554,6 +581,11 @@ class _CameraPageState extends State<CameraPage> {
         } catch (_) {}
       }
       final frameCount = await _overlayKey.currentState?.stopCapture() ?? 0;
+      if (widget.config.overlayUrl.isNotEmpty && frameCount == 0) {
+        throw StateError(
+          'The OBS overlay did not produce any video frames. Reload the overlay and record again.',
+        );
+      }
       final cameraDir = Directory('${session.path}/camera');
       final sources = cameraDir.existsSync()
           ? cameraDir.listSync().whereType<File>().toList()
@@ -564,7 +596,13 @@ class _CameraPageState extends State<CameraPage> {
       if (sources.isEmpty) {
         throw StateError('LibVLC did not create a camera recording file.');
       }
-      final source = sources.first;
+      final source = sources.firstWhere(
+        (file) => file.lengthSync() > 0,
+        orElse: () => throw StateError('The camera recording file is empty.'),
+      );
+      CrashLog.trace(
+        'recording: camera file ready (${source.lengthSync()} bytes)',
+      );
       final output =
           '${session.path}/CSNLive_${DateTime.now().millisecondsSinceEpoch}.mp4';
       final hasFrames =
@@ -641,7 +679,14 @@ class _CameraPageState extends State<CameraPage> {
       if (!ReturnCode.isSuccess(await ffmpeg.getReturnCode())) {
         throw StateError('Could not compose the camera and overlay video.');
       }
+      final rendered = File(output);
+      if (!await rendered.exists() || await rendered.length() == 0) {
+        throw StateError('Video composition returned an empty file.');
+      }
       await Gal.putVideo(output, album: 'CSN.Live');
+      CrashLog.trace(
+        'recording: saved to device gallery (${await rendered.length()} bytes)',
+      );
       if (mounted) {
         setState(() {
           _recording = false;
@@ -653,6 +698,7 @@ class _CameraPageState extends State<CameraPage> {
         );
       }
     } catch (e) {
+      CrashLog.record('recording finalize', e);
       if (mounted) {
         setState(() {
           _recording = false;
@@ -727,7 +773,20 @@ class _CameraPageState extends State<CameraPage> {
                         key: _overlayKey,
                         url: widget.config.overlayUrl,
                         onReady: (ready) {
-                          if (mounted) setState(() => _overlayReady = ready);
+                          if (mounted) {
+                            setState(() {
+                              _overlayReady = ready;
+                              if (ready) _overlayError = null;
+                            });
+                          }
+                        },
+                        onError: (message) {
+                          if (mounted) {
+                            setState(() {
+                              _overlayReady = false;
+                              _overlayError = message;
+                            });
+                          }
                         },
                       ),
                     ),
@@ -749,7 +808,7 @@ class _CameraPageState extends State<CameraPage> {
             ),
           ),
         ),
-        if (!_live && widget.config.overlayUrl.isEmpty)
+        if (!_live && _error == null)
           Center(
             child: Text(
               _error ?? 'Connecting to ${widget.config.name}…',
@@ -815,10 +874,37 @@ class _CameraPageState extends State<CameraPage> {
                     ),
                   ),
                 if (widget.config.overlayUrl.isNotEmpty && !_overlayReady)
-                  const Text(
-                    'Loading OBS overlay… recording unlocks when it is ready.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.white70, fontSize: 12),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _overlayError ??
+                            'Loading OBS overlay… recording unlocks when it is ready.',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12,
+                        ),
+                      ),
+                      if (_overlayError != null && !_recording)
+                        TextButton.icon(
+                          onPressed: () async {
+                            setState(() {
+                              _overlayError = null;
+                              _overlayReady = false;
+                            });
+                            try {
+                              await _overlayKey.currentState?.reload();
+                            } catch (error) {
+                              if (mounted) {
+                                setState(() => _overlayError = '$error');
+                              }
+                            }
+                          },
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: const Text('Reload overlay'),
+                        ),
+                    ],
                   ),
                 FilledButton.icon(
                   onPressed: _recording
@@ -852,9 +938,15 @@ class _CameraPageState extends State<CameraPage> {
 }
 
 class BrowserOverlay extends StatefulWidget {
-  const BrowserOverlay({super.key, required this.url, required this.onReady});
+  const BrowserOverlay({
+    super.key,
+    required this.url,
+    required this.onReady,
+    required this.onError,
+  });
   final String url;
   final ValueChanged<bool> onReady;
+  final ValueChanged<String> onError;
   @override
   State<BrowserOverlay> createState() => BrowserOverlayState();
 }
@@ -870,9 +962,23 @@ class BrowserOverlayState extends State<BrowserOverlay> {
         .listen((e) {
           if (e is Map && mounted) {
             if (e['type'] == 'loaded') widget.onReady(true);
-            if (e['type'] == 'captureError') widget.onReady(false);
+            if (e['type'] == 'captureError' || e['type'] == 'loadError') {
+              widget.onReady(false);
+              widget.onError(
+                e['message'] as String? ?? 'The OBS overlay could not load.',
+              );
+            }
           }
         });
+    try {
+      await _methods?.invokeMethod<bool>('load', {'url': widget.url});
+    } catch (error) {
+      if (mounted) widget.onError('Could not open the OBS overlay: $error');
+    }
+  }
+
+  Future<void> reload() async {
+    widget.onReady(false);
     await _methods?.invokeMethod<bool>('load', {'url': widget.url});
   }
 
@@ -884,6 +990,14 @@ class BrowserOverlayState extends State<BrowserOverlay> {
     if (started != true) {
       throw StateError('The OBS overlay is not ready to record.');
     }
+    for (var attempt = 0; attempt < 20; attempt++) {
+      final count = await _methods?.invokeMethod<int>('captureFrameCount') ?? 0;
+      if (count > 0) return;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    throw StateError(
+      'The OBS overlay loaded but did not capture a frame. Reload it and try again.',
+    );
   }
 
   Future<int> stopCapture() async {
@@ -942,7 +1056,11 @@ class _RecordingsPageState extends State<RecordingsPage> {
         .list(recursive: true)
         .where(
           (entity) =>
-              entity is File && entity.path.toLowerCase().endsWith('.mp4'),
+              entity is File &&
+              entity.path.toLowerCase().endsWith('.mp4') &&
+              entity.uri.pathSegments.last.startsWith('CSNLive_') &&
+              entity.existsSync() &&
+              entity.lengthSync() > 0,
         )
         .cast<File>()
         .toList();
@@ -951,6 +1069,42 @@ class _RecordingsPageState extends State<RecordingsPage> {
   }
 
   void _refresh() => setState(() => _files = _loadFiles());
+
+  Future<void> _shareRecording(File file) async {
+    try {
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path, mimeType: 'video/mp4')],
+          text: 'CSN.Live recording',
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not share this video: $error')),
+        );
+      }
+    }
+  }
+
+  Future<void> _saveRecordingToGallery(File file) async {
+    try {
+      await Gal.putVideo(file.path, album: 'CSN.Live');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Video saved to Pictures/CSN.Live.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not save this video to the gallery: $error'),
+          ),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -966,6 +1120,25 @@ class _RecordingsPageState extends State<RecordingsPage> {
         if (snapshot.connectionState != ConnectionState.done) {
           return const Center(
             child: CircularProgressIndicator(color: Color(0xFFE32636)),
+          );
+        }
+        if (snapshot.hasError) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Could not load saved recordings.'),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: _refresh,
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('Try again'),
+                  ),
+                ],
+              ),
+            ),
           );
         }
         final files = snapshot.data ?? const <File>[];
@@ -990,6 +1163,21 @@ class _RecordingsPageState extends State<RecordingsPage> {
               title: Text(file.uri.pathSegments.last),
               subtitle: Text(
                 '${stat.modified.toLocal()} · ${(stat.size / 1048576).toStringAsFixed(1)} MB',
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'Share recording',
+                    onPressed: () => unawaited(_shareRecording(file)),
+                    icon: const Icon(Icons.share_outlined),
+                  ),
+                  IconButton(
+                    tooltip: 'Save a copy to gallery',
+                    onPressed: () => unawaited(_saveRecordingToGallery(file)),
+                    icon: const Icon(Icons.save_alt_rounded),
+                  ),
+                ],
               ),
               onTap: () async {
                 await Navigator.of(context).push(
@@ -1082,7 +1270,9 @@ class RtspPlayerViewState extends State<RtspPlayerView> {
   Completer<void>? _recordingStopped;
   Future<String?>? _stopRecordingInFlight;
   int _attempt = 0;
-  bool _playing = false, _recording = false;
+  int _connectGeneration = 0;
+  DateTime? _lastBufferingTrace;
+  bool _hasVideoOutput = false, _recording = false;
 
   void _onCreated(int id) {
     _methods = MethodChannel('csn_live/player/$id');
@@ -1096,43 +1286,101 @@ class RtspPlayerViewState extends State<RtspPlayerView> {
     unawaited(_connect(forceTcp: false));
   }
 
-  Future<void> _connect({required bool forceTcp}) async {
+  Future<void> _connect({
+    required bool forceTcp,
+    bool hardwareDecoder = true,
+  }) async {
     _fallbackTimer?.cancel();
-    _attempt = forceTcp ? 1 : 0;
-    _playing = false;
+    final generation = ++_connectGeneration;
+    _attempt = forceTcp ? (hardwareDecoder ? 1 : 2) : 0;
+    _hasVideoOutput = false;
+    CrashLog.trace(
+      'player: connect attempt ${_attempt + 1} '
+      '(transport=${forceTcp ? 'tcp' : 'auto'}, decoder=${hardwareDecoder ? 'hardware' : 'software'})',
+    );
     try {
       await _methods?.invokeMethod<bool>('connect', {
         'url': widget.address,
         'forceTcp': forceTcp,
+        'hardwareDecoder': hardwareDecoder,
       });
     } on PlatformException catch (error) {
-      if (!forceTcp) {
-        await _connect(forceTcp: true);
-      } else {
-        widget.onEvent({
-          'type': 'error',
-          'message': error.message ?? error.code,
-        });
-      }
+      _advanceOrReport(error.message ?? error.code);
+      return;
+    } catch (error) {
+      _advanceOrReport('$error');
+      return;
     }
-    _fallbackTimer = Timer(const Duration(seconds: 9), () {
-      if (!_playing && _attempt == 0 && mounted) {
-        unawaited(_connect(forceTcp: true));
-      } else if (!_playing && mounted) {
-        widget.onEvent({
-          'type': 'error',
-          'message':
-              'Camera feed unavailable. Check the RTSP link and connect this phone to the club Wi-Fi.',
-        });
-      }
+    if (mounted && generation == _connectGeneration && !_hasVideoOutput) {
+      _fallbackTimer = Timer(const Duration(seconds: 9), () {
+        if (mounted && generation == _connectGeneration && !_hasVideoOutput) {
+          _advanceOrReport(
+            'No video output after ${_attempt == 0 ? 'automatic transport' : (_attempt == 1 ? 'RTSP/TCP' : 'software decode')}.',
+          );
+        }
+      });
+    }
+  }
+
+  void _advanceOrReport(String details) {
+    if (!mounted) return;
+    _fallbackTimer?.cancel();
+    if (_attempt < 2) {
+      final nextHardwareDecoder = _attempt == 0;
+      CrashLog.trace(
+        'player: $details Retrying with '
+        '${nextHardwareDecoder ? 'RTSP/TCP' : 'software decoding over RTSP/TCP'}.',
+      );
+      unawaited(_connect(forceTcp: true, hardwareDecoder: nextHardwareDecoder));
+      return;
+    }
+    widget.onEvent({
+      'type': 'error',
+      'message':
+          'LibVLC started the stream but did not produce a video picture. Check that this camera QR points to a video stream, the camera is sending H.264/H.265 video, and the phone is on club Wi-Fi. Try again after checking the camera.',
+      'details': details,
     });
   }
 
   void _handleEvent(dynamic value) {
     if (value is! Map) return;
     final event = Map<dynamic, dynamic>.from(value);
-    if (event['type'] == 'playing') {
-      _playing = true;
+    final eventType = event['type'];
+    final width = (event['width'] as num?)?.toInt() ?? 0;
+    final height = (event['height'] as num?)?.toInt() ?? 0;
+    final now = DateTime.now();
+    final shouldTraceBuffering =
+        eventType != 'buffering' ||
+        _lastBufferingTrace == null ||
+        now.difference(_lastBufferingTrace!) >= const Duration(seconds: 5);
+    if (eventType != 'buffering' || shouldTraceBuffering) {
+      if (eventType == 'buffering') _lastBufferingTrace = now;
+      CrashLog.trace(
+        'player: $eventType${width > 0 || height > 0 ? ' ${width}x$height' : ''}'
+        '${event['videoTrack'] == null ? '' : ' videoTrack=${event['videoTrack']}'}'
+        '${event['videoTracks'] == null ? '' : ' videoTracks=${event['videoTracks']}'}'
+        '${event['outputs'] == null ? '' : ' outputs=${event['outputs']}'}'
+        '${event['transport'] == null ? '' : ' transport=${event['transport']}'}'
+        '${event['hardwareDecoder'] == null ? '' : ' hardwareDecoder=${event['hardwareDecoder']}'}',
+      );
+    }
+    if (Platform.isIOS && eventType == 'playing' && width > 0 && height > 0) {
+      event['type'] = 'videoOutput';
+    }
+    // LibVLC can display live RTSP frames while its current video track still
+    // reports no width/height. A pending dimensions event is emitted only after
+    // LibVLC reports a positive Vout count, which is enough to mark the picture
+    // live and allow native-stream recording. Keep the default aspect ratio
+    // until track dimensions become available.
+    if (eventType == 'videoOutputPending') {
+      event['type'] = 'videoOutput';
+      event['dimensionsPending'] = true;
+    }
+    if (eventType == 'videoOutput' ||
+        eventType == 'videoOutputPending' ||
+        event['type'] == 'videoOutput') {
+      _hasVideoOutput = true;
+      _connectGeneration++;
       _fallbackTimer?.cancel();
     }
     if (event['type'] == 'recording') {
@@ -1142,8 +1390,13 @@ class RtspPlayerViewState extends State<RtspPlayerView> {
         if (!stopped.isCompleted) stopped.complete();
       }
     }
-    if (event['type'] == 'error' && _attempt == 0 && mounted) {
-      unawaited(_connect(forceTcp: true));
+    if (event['type'] == 'error' &&
+        !_hasVideoOutput &&
+        _attempt < 2 &&
+        mounted) {
+      _advanceOrReport(
+        event['message'] as String? ?? 'LibVLC could not open the stream.',
+      );
       return;
     }
     widget.onEvent(event);
@@ -1420,6 +1673,25 @@ class _QrScannerPageState extends State<QrScannerPage>
     }
   }
 
+  Future<void> _cancelScan() async {
+    if (_handled) return;
+    _handled = true;
+    try {
+      await _stopCamera();
+    } catch (error, stack) {
+      CrashLog.record('scanner cancel', error, stack);
+      if (mounted) {
+        _handled = false;
+        setState(
+          () => _notice =
+              'The scanner could not close safely. Tap Back again to retry.',
+        );
+      }
+      return;
+    }
+    if (mounted) Navigator.of(context).pop();
+  }
+
   void _onDetect(BarcodeCapture capture) {
     if (_handled || !mounted) return;
     CameraConfig? config;
@@ -1454,7 +1726,14 @@ class _QrScannerPageState extends State<QrScannerPage>
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Scan camera QR')),
+    appBar: AppBar(
+      leading: IconButton(
+        tooltip: 'Cancel scanning',
+        onPressed: _cancelScan,
+        icon: const Icon(Icons.arrow_back_rounded),
+      ),
+      title: const Text('Scan camera QR'),
+    ),
     body: Padding(
       padding: const EdgeInsets.all(20),
       child: Column(

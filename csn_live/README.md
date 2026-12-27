@@ -1,83 +1,65 @@
-# CSN.Live — mobile application
+# CSN.Live mobile app
 
-## Product goal
+This directory contains the Flutter project for Android and iOS. The workspace root is `C:\Users\2211n\Desktop\firebase`; local release files are in `../dist/`.
 
-CSN.Live is a public directory and live-event app for clubs. People browse club
-pages and event posters without signing in. An Admin manages clubs and all events.
-Each Club account manages its own club profile and events. The app has no player
-profiles, player rankings or score entry.
+## What the app does
 
-The camera workflow lets an authorized staff member scan a camera QR label, open
-its RTSP feed, view an optional OBS browser overlay, and record the camera stream
-with that overlay composited into the saved video. The app also places the
-CSN.Live brand mark in the top-right of recordings when enabled.
+CSN.Live presents club and event listings, supports Admin/Club staff accounts, and connects staff to camera feeds from a QR label. Firebase Authentication, Firestore and Storage continue to handle accounts, clubs, events and images. RTSP video and recordings are processed on the phone; recordings are not uploaded to Firebase.
 
-## What is in this project
+Camera labels include the camera name, RTSP/RTSPS/RTMP/HTTP stream address, optional OBS browser overlay URL, overlay size and watermark setting. Treat QR labels as private if the stream address contains credentials. The scanner supports the camera and QR image picker.
 
-- Flutter mobile project for Android and iOS (package/bundle ID `com.csnlive.app`).
-- Dark CSN.Live public UI: Home, Events, Scan, Clubs, Recording Library; the
-  scanner is also in the top app bar and sign-in is at top-right.
-- Public club search, club pages, event posters, YouTube links, and
-  Live/Upcoming/Completed event views.
-- Admin/Club forms for club profiles and event publishing.
-- Event schedule mode: start and end time set Upcoming, Live or Completed on every
-  device; turn it off to choose a manual status. Times are stored in UTC.
-- Camera QR setup: camera name, stream address, optional OBS overlay link and
-  overlay scale. QR labels include connection details; keep them private.
-- Playback with LibVLC (RTSP, RTSPS, RTMP, RTMPS, HTTP/HTTPS HLS). Recording
-  captures the camera stream directly, captures overlay frames, composites them
-  with FFmpeg, stops at 60 minutes, and saves the video to the phone gallery.
-- Firebase Auth role checks, Firestore real-time club/event reads and writes, and
-  Storage image uploads. Rules and role helpers are in this package.
-- Public screens stay available offline from a local cache. Release builds have no
-  demo accounts and no sample data.
+## Camera and recording
 
-## Current status
+- Native Android playback uses LibVLC. It tries the camera's automatic transport, then RTSP/TCP with hardware decoding, then RTSP/TCP with software decoding.
+- The overlay uses a separate browser view and is captured at 5 fps for saved video. It can render even when the RTSP picture is not ready, so overlay visibility alone is not proof of camera video.
+- Overlay frame capture preserves aspect ratio while downscaling large Android views; iOS capture is capped to reduce frame size. Overlay page/navigation failures show a readable error and Android offers **Reload overlay**. Recording waits for a first captured overlay frame and fails clearly if a configured overlay produced no frames instead of silently saving a video without the overlay.
+- LIVE requires a LibVLC video output. The latest fix accepts `videoOutputPending`; native Android sends it only after a positive LibVLC output count, even when track dimensions are pending. It keeps the default aspect ratio until dimensions arrive and enables the record button. `Playing` by itself is not enough.
+- Press **Record video** after the camera is LIVE and any configured overlay is ready. LibVLC writes the camera source under the app's Documents `recordings/session_<time>/camera/` directory. On stop, FFmpeg combines camera video, captured overlay frames and the optional watermark into an MP4. The MP4 stays in the app's session folder and is copied to Android MediaStore at `Pictures/CSN.Live`, visible in gallery and file-browsing apps. Android uses a foreground recording service and stops recording at 60 minutes.
+- The app verifies that the source and composed MP4 exist and are non-empty, and records recording errors in `csn_live_crash_log.txt`. Test start, stop, composition, gallery save and playback on the real camera/device before relying on the workflow.
+- The Recordings library shows only final `CSNLive_*.mp4` files and provides **Share recording** and **Save a copy to gallery** actions. The gallery copy is also attempted automatically when recording is finished.
 
-- The app code is ready. The owner's Firebase project `csn-live-app-32bf0` is
-  live on Blaze: Auth, Firestore and Cloud Storage are set up and the client
-  values are in `firebase_defines.json`.
-- Android signed build and iOS compile check run on GitHub Actions.
-- Scanner crash fixed (26 Dec 2026): `mobile_scanner` 7.5.1, own camera
-  controller, stop before close, error panel with **Try again**.
-- Scanner help and app log (26 Dec 2026): a wrong QR keeps the scan page open
-  and shows help (same Wi-Fi, try again, contact CSN.Live support). The camera
-  error panel has **Try again** and **Send app log**. Failed screens show a
-  friendly error view. `lib/crash_log.dart` writes app errors and scanner steps
-  to `csn_live_crash_log.txt` on the phone.
-- Event save fix (26 Dec 2026): the Add/Edit event form checks the title
-  (required, 160 characters or fewer) and the club before it saves. A refused
-  event shows a clear sign-in message, does not stay in the list, and its raw
-  error goes to the app log.
-- A signed iOS build needs the paid Apple Developer Program and the four iOS
-  repository secrets. No store upload has happened yet.
-- No physical-device test has been run yet. See `docs/DEVICE_TEST_PLAN.md`.
-- To work on a MacBook, follow `docs/RUN_ON_MAC.md`.
+## Fix history
 
-## File map
+- Fixed Android release crash caused by R8 removing LibVLC's `IMedia$Slave` JNI interface; LibVLC types are kept by the release rules.
+- Fixed scanner handoff/lifecycle so scanning does not immediately close the app. Invalid QR data shows help and retry; QR images can be selected from Photos.
+- Added a Back button to stop and cancel the QR scanner safely.
+- Fixed false LIVE state: LibVLC's Playing event did not prove that a picture existed.
+- The next issue was a false OFFLINE state when the camera image was visible but LibVLC had a positive video output and did not yet expose track width/height. The app now accepts `videoOutputPending` as LIVE, clears the error, cancels fallback attempts, and enables recording while retaining its default aspect ratio.
+- Recording checks source and final MP4 file size and reports failures through the on-device log.
+
+## Current local APK
+
+Build 21 was compiled from this source with the positive-output LIVE fix:
+
+- `../dist/csn-live-release-arm64-build21.apk`
+- `../dist/csn-live-release-arm64-build21.apk.sha256`
+- SHA-256: `d3d1cb0f52828f9756c579e796995613c2d8c2c3af59835037314e7690db9199`
+
+The existing Android release workflow publishes the signed APK, AAB, checksum and Play Store package from this source. Flutter analysis reports no issues and all six existing tests pass. Physical-device recording, overlay composition, share, and saved-file playback tests are outstanding.
+
+## Source map
 
 | Path | Purpose |
 | --- | --- |
-| `lib/main.dart` | App entry, player, scanner, recording, overlay capture, library |
-| `lib/csn_live_app.dart` | Public club/event UI, sign-in, event scheduling, editors, QR setup |
-| `lib/camera_config.dart` | QR payload format and old QR compatibility |
-| `lib/crash_log.dart` | App error log file and share button |
-| `lib/csn_firebase_backend.dart` | Firebase startup, staff sign-in, Firestore, image uploads |
-| `lib/csn_firebase_options.dart` | Build-time Firebase client values |
-| `firebase/` | Firestore and Storage security rules |
-| `scripts/` | Setup helpers, release helpers, role assignment |
-| `docs/` | Store checklist, Play upload steps, privacy template, Mac guide, iOS handoff, test plan |
-| `android/`, `ios/` | Platform code, permissions, recording support, store IDs |
-| `THIRD_PARTY_NOTICES.md` | Media-library licenses and release-notice steps |
+| `lib/main.dart` | Camera view, scanner, playback, overlay recording and saved-video library |
+| `lib/camera_config.dart` | QR payload and camera address handling |
+| `lib/crash_log.dart` | Sanitized on-device diagnostics |
+| `lib/csn_live_app.dart` | Club/event screens and staff workflows |
+| `lib/csn_firebase_backend.dart` | Firebase client operations |
+| `android/app/src/main/kotlin/com/csnlive/csn_live/RtspPlayerPlatformView.kt` | Android LibVLC playback and camera recording |
+| `android/app/src/main/kotlin/com/csnlive/csn_live/RecordingLimitService.kt` | Android foreground recording service |
+| `firebase/` | Firestore and Storage rules |
+| `docs/DEVICE_TEST_PLAN.md` | Physical-device checks for camera, overlay and recording |
+| `docs/STORE_RELEASE_CHECKLIST.md` | Android/iOS store checks |
 
 ## Build
 
-```bash
+Run from this directory. The command uses the existing local Firebase client values:
+
+```powershell
 flutter pub get
 flutter analyze --no-pub
-flutter build apk --release --dart-define-from-file=firebase_defines.json
-flutter build appbundle --release --dart-define-from-file=firebase_defines.json
+flutter build apk --release --split-per-abi --target-platform android-arm64 --dart-define-from-file=firebase_defines.json --build-number 21
 ```
 
-See `FIREBASE_SETUP.md` for the project values and `docs/STORE_RELEASE_CHECKLIST.md`
-for store requirements.
+See `FIREBASE_SETUP.md`, `docs/DEVICE_TEST_PLAN.md`, `docs/IOS_BUILD_HANDOFF.md`, and the workspace-root `DOWNLOAD_BUILDS.md` for setup, test and release details.

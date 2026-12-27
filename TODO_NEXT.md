@@ -3,6 +3,44 @@
 Updated: 26 Dec 2026. Full details are in `README.md` and
 `csn_live/FIREBASE_SETUP.md`.
 
+## Done (26 Dec 2026, scanner-to-camera recording rebuild)
+
+- **Scanner-to-camera rebuild (commit `e79dfb2`).**
+  - Scan page: Wi-Fi note at the top ("Connect to the club Wi-Fi only, then
+    scan the camera label."), live camera preview, and a new **Upload QR
+    image** button that reads a QR from Photos.
+  - After a valid scan the scan page opens the camera page and stays stopped
+    underneath it, so the scanner camera and the video player do not start or
+    close together. `MobileScanner` no longer handles app lifecycle on its own.
+  - Camera page: LibVLC plays the RTSP feed (same idea as VLC), the OBS
+    browser overlay sits on top, and **Record video** waits for the overlay to
+    load before it unlocks. Overlay frames are captured at 5 fps. FFmpeg joins
+    camera + overlay + logo into one MP4 and saves it on the phone (CSN.Live
+    album and the Recordings list). The recording is the camera video with the
+    overlay in it, not a screen recording.
+  - Release crash fixed: R8 removed `org.videolan.libvlc.interfaces.IMedia$Slave`
+    and LibVLC JNI closed the app. New `csn_live/android/app/proguard-rules.pro`
+    keeps `org.videolan.libvlc.**`; release builds now run R8 with that rule.
+  - The player code presents a feed error and retry when the stream connection
+    times out, and only enables recording after the feed is live and the
+    overlay has loaded. Post-fix device confirmation is still needed.
+  - Emulator evidence: the pre-keep-rule APK closed after QR selection. Android
+    logs showed `FindClass(...IMedia$Slave) failed` followed by
+    `System.exit(1)`. The rebuilt signed APK now contains `IMedia$Slave`; the
+    ADB connection became unavailable before I could repeat the full QR-to-feed
+    check with that APK.
+  - `flutter analyze --no-pub` passes; 6 unit tests pass.
+  - Builds for commit `e79dfb2` (26 Dec 2026): Android signed run `51986113584`
+    passed → release `android-14`:
+    `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-14`;
+    iOS unsigned run `51986119130` passed → release `ios-11`:
+    `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-11`;
+    iOS build check run `51985981848` passed.
+  - Local signed arm64 APK (version code 2015):
+    `dist/csn-live-release-arm64-build15.apk`.
+  - Still to test end to end: the post-fix QR flow on an emulator, then a real
+    phone with a real camera on club Wi-Fi, overlay sync and the saved file.
+
 ## Done (26 Dec 2026, event save fix)
 
 - **Event save fix (commit `33a6614`).** Live checks of the owner project

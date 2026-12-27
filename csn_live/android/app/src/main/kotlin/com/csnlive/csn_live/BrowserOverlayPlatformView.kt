@@ -19,6 +19,7 @@ import io.flutter.plugin.platform.PlatformView
 import io.flutter.plugin.platform.PlatformViewFactory
 import java.io.File
 import java.io.FileOutputStream
+import kotlin.math.roundToInt
 
 internal class BrowserOverlayFactory(private val messenger: BinaryMessenger) :
     PlatformViewFactory(StandardMessageCodec.INSTANCE) {
@@ -40,6 +41,7 @@ private class BrowserOverlayPlatformView(
     private var captureDirectory: File? = null
     private var framesWritten = 0
     private var pageLoaded = false
+    private var loadFailed = false
     private var captureActive = false
 
     private val captureFrame = object : Runnable {
@@ -58,7 +60,13 @@ private class BrowserOverlayPlatformView(
         root.settings.mediaPlaybackRequiresUserGesture = false
         root.webChromeClient = WebChromeClient()
         root.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                pageLoaded = false
+                loadFailed = false
+            }
+
             override fun onPageFinished(view: WebView, url: String) {
+                if (loadFailed) return
                 pageLoaded = true
                 view.evaluateJavascript(
                     "document.documentElement.style.background='transparent';" +
@@ -68,7 +76,34 @@ private class BrowserOverlayPlatformView(
                     null,
                 )
                 emit(mapOf("type" to "loaded"))
-                if (captureActive) handler.post(captureFrame)
+                if (captureActive) {
+                    handler.removeCallbacks(captureFrame)
+                    handler.post(captureFrame)
+                }
+            }
+
+            override fun onReceivedError(
+                view: WebView,
+                request: android.webkit.WebResourceRequest,
+                error: android.webkit.WebResourceError,
+            ) {
+                if (request.isForMainFrame) {
+                    pageLoaded = false
+                    loadFailed = true
+                    emit(mapOf("type" to "loadError", "message" to "OBS overlay could not load. Check the overlay link and internet connection."))
+                }
+            }
+
+            override fun onReceivedHttpError(
+                view: WebView,
+                request: android.webkit.WebResourceRequest,
+                errorResponse: android.webkit.WebResourceResponse,
+            ) {
+                if (request.isForMainFrame && errorResponse.statusCode >= 400) {
+                    pageLoaded = false
+                    loadFailed = true
+                    emit(mapOf("type" to "loadError", "message" to "OBS overlay returned an HTTP error (${errorResponse.statusCode}). Check its URL and access settings."))
+                }
             }
         }
         methodChannel.setMethodCallHandler(this)
@@ -101,7 +136,10 @@ private class BrowserOverlayPlatformView(
                         framesWritten = 0
                         captureActive = true
                         handler.removeCallbacks(captureFrame)
-                        if (pageLoaded) handler.post(captureFrame)
+                        if (pageLoaded) {
+                            snapshot()
+                            handler.postDelayed(captureFrame, CAPTURE_INTERVAL_MS)
+                        }
                         result.success(true)
                     } catch (error: Exception) {
                         result.error("capture_start_failed", error.localizedMessage, null)
@@ -113,24 +151,36 @@ private class BrowserOverlayPlatformView(
                 handler.removeCallbacks(captureFrame)
                 result.success(mapOf("count" to framesWritten, "directory" to captureDirectory?.absolutePath))
             }
+            "captureFrameCount" -> result.success(framesWritten)
             else -> result.notImplemented()
         }
     }
 
     private fun snapshot() {
         if (!pageLoaded) return
-        val width = root.width.coerceAtMost(MAX_CAPTURE_WIDTH)
-        val height = root.height.coerceAtMost(MAX_CAPTURE_HEIGHT)
+        val sourceWidth = root.width
+        val sourceHeight = root.height
         val directory = captureDirectory ?: return
-        if (width < 2 || height < 2) return
+        if (sourceWidth < 2 || sourceHeight < 2) return
+        val scale = minOf(
+            1f,
+            MAX_CAPTURE_WIDTH.toFloat() / sourceWidth,
+            MAX_CAPTURE_HEIGHT.toFloat() / sourceHeight,
+        )
+        val width = (sourceWidth * scale).roundToInt().coerceAtLeast(2)
+        val height = (sourceHeight * scale).roundToInt().coerceAtLeast(2)
         var bitmap: Bitmap? = null
         try {
-            bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bitmap)
+            val frame = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            bitmap = frame
+            val canvas = Canvas(frame)
             canvas.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
+            canvas.scale(scale, scale)
             root.draw(canvas)
             FileOutputStream(File(directory, "frame_%06d.png".format(framesWritten))).use { out ->
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                if (!frame.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                    throw IllegalStateException("Could not encode an OBS overlay frame.")
+                }
             }
             framesWritten++
         } catch (error: Exception) {

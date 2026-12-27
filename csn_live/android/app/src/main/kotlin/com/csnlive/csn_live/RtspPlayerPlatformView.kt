@@ -72,12 +72,35 @@ private class RtspPlayerPlatformView(
     }
 
     private fun onVlcEvent(mediaPlayer: MediaPlayer, event: MediaPlayer.Event) {
+        if (event.type == MediaPlayer.Event.Vout) {
+            val outputCount = event.voutCount
+            Log.i(TAG, "LibVLC video outputs changed: $outputCount")
+            if (outputCount <= 0) {
+                dispatch(mapOf("type" to "videoOutputLost"))
+            } else {
+                emitVideoOutput(mediaPlayer, outputCount, 0)
+            }
+            return
+        }
+
         val payload = when (event.type) {
             MediaPlayer.Event.Opening -> mapOf("type" to "opening")
             MediaPlayer.Event.Buffering -> mapOf("type" to "buffering", "percent" to event.buffering)
             MediaPlayer.Event.Playing -> {
+                // Some live RTSP feeds reach Playing before a video stream is
+                // selected. Tracks are available now, so select the first one
+                // and let LibVLC create its video output.
+                if (mediaPlayer.currentVideoTrack == null) {
+                    mediaPlayer.setVideoTrackEnabled(true)
+                }
                 val track = mediaPlayer.currentVideoTrack
-                mapOf("type" to "playing", "width" to (track?.width ?: 0), "height" to (track?.height ?: 0))
+                mapOf(
+                    "type" to "playing",
+                    "width" to (track?.width ?: 0),
+                    "height" to (track?.height ?: 0),
+                    "videoTrack" to (track != null),
+                    "videoTracks" to mediaPlayer.videoTracksCount,
+                )
             }
             MediaPlayer.Event.EncounteredError -> {
                 Log.e(TAG, "LibVLC reported an RTSP playback error")
@@ -92,6 +115,42 @@ private class RtspPlayerPlatformView(
             MediaPlayer.Event.EndReached -> mapOf("type" to "ended")
             else -> return
         }
+        dispatch(payload)
+    }
+
+    private fun emitVideoOutput(mediaPlayer: MediaPlayer, outputCount: Int, attempt: Int) {
+        root.postDelayed({
+            if (player !== mediaPlayer) return@postDelayed
+            val track = mediaPlayer.currentVideoTrack
+            val width = track?.width ?: 0
+            val height = track?.height ?: 0
+            if (width > 0 && height > 0) {
+                Log.i(TAG, "LibVLC video output ready: ${width}x$height ($outputCount output(s))")
+                dispatch(
+                    mapOf(
+                        "type" to "videoOutput",
+                        "width" to width,
+                        "height" to height,
+                        "outputs" to outputCount,
+                    ),
+                )
+            } else if (attempt < 3) {
+                emitVideoOutput(mediaPlayer, outputCount, attempt + 1)
+            } else {
+                Log.w(TAG, "LibVLC created video output but has no sized video track")
+                dispatch(
+                    mapOf(
+                        "type" to "videoOutputPending",
+                        "outputs" to outputCount,
+                        "width" to width,
+                        "height" to height,
+                    ),
+                )
+            }
+        }, if (attempt == 0) 250L else 500L)
+    }
+
+    private fun dispatch(payload: Map<String, Any?>) {
         val listener = VlcRecordingRuntime.listener
         if (listener != null) {
             listener.invoke(payload)
@@ -112,6 +171,7 @@ private class RtspPlayerPlatformView(
             "connect" -> {
                 val url = call.argument<String>("url")?.trim()
                 val forceTcp = call.argument<Boolean>("forceTcp") ?: false
+                val hardwareDecoder = call.argument<Boolean>("hardwareDecoder") ?: true
                 if (url.isNullOrBlank() || mediaPlayer == null || libVlc == null) {
                     result.error("bad_request", "A camera address is required.", null)
                     return
@@ -119,12 +179,21 @@ private class RtspPlayerPlatformView(
                 try {
                     if (mediaPlayer.isPlaying) mediaPlayer.stop()
                     val media = Media(libVlc!!, Uri.parse(url))
-                    media.setHWDecoderEnabled(true, false)
+                    media.setHWDecoderEnabled(hardwareDecoder, false)
                     media.addOption(":network-caching=1200")
                     if (forceTcp) media.addOption(":rtsp-tcp")
                     mediaPlayer.media = media
                     media.release()
-                    emit("connecting", "transport" to if (forceTcp) "tcp" else "auto")
+                    // A stream may report Playing while LibVLC has not selected
+                    // its video elementary stream. Explicitly enable the first
+                    // available video track so RTSP cameras can create a Vout.
+                    mediaPlayer.setVideoTrackEnabled(true)
+                    Log.i(TAG, "Video track selection enabled before playback")
+                    emit(
+                        "connecting",
+                        "transport" to if (forceTcp) "tcp" else "auto",
+                        "hardwareDecoder" to hardwareDecoder,
+                    )
                     mediaPlayer.play()
                     result.success(true)
                 } catch (error: Throwable) {

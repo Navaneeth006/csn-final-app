@@ -138,6 +138,57 @@ Updated: 26 Dec 2026
   `ios-5`. Releases at that time: `android-8`, `ios-5`. Task list:
   `TODO_NEXT.md`.
 
+## Scanner-to-camera recording rebuild (26 Dec 2026, commit `e79dfb2`)
+
+- Request: rebuild the scanner-to-recording flow and ship an APK that works.
+- `QrScannerPage` now opens `CameraPage` itself and stays stopped underneath
+  it (it used to close the scanner at the same time the video player surface
+  started). `MobileScanner` runs with `useAppLifecycleState: false` because
+  the page manages start/stop itself. A new **Upload QR image** button reads a
+  QR from Photos. The Wi-Fi note is at the top of the scan page.
+- `CameraPage` waits for the OBS overlay to load (`onReady`) before recording
+  unlocks. Overlay frames are captured at 5 fps on Android and iOS
+  (0.2 s timer, one capture at a time on iOS). Recording order: start overlay
+  capture, start LibVLC camera recording, start the Android foreground service.
+  FFmpeg joins camera + overlay + logo into one MP4 at 5 fps overlay; the file
+  goes to the CSN.Live album and the Recordings list. A failed start stops all
+  parts again.
+- `RtspPlayerPlatformView.kt`: `stop()` only when playing, network caching
+  1200 ms, `connect` catches `Throwable`, sends an error event instead of a
+  platform error. `BrowserOverlayPlatformView.kt`: capture refused until the
+  page is loaded. `ios/Runner/AppDelegate.swift`: 5 fps overlay timer with one
+  snapshot at a time (this also takes the earlier recording-result edit into a
+  commit).
+- Release crash found on the test emulator and fixed: R8 removed
+  `org.videolan.libvlc.interfaces.IMedia$Slave`, so LibVLC JNI called
+  `System.exit(1)` and closed the app when the feed opened. Added
+  `android/app/proguard-rules.pro` (`-keep class/interface org.videolan.libvlc.**`)
+  and turned on R8 in release builds. Verified in the release x86_64 APK:
+  `IMedia$Slave` is in `classes.dex`.
+- Emulator evidence: the pre-keep-rule release closed after QR selection.
+  Android logged `FindClass(org/videolan/libvlc/interfaces/IMedia$Slave)
+  failed`, `Can't load vlcjni library`, then `System.exit called, status: 1`.
+  After adding the keep rules, I confirmed the signed arm64 APK contains
+  `IMedia$Slave` with `apkanalyzer`, and verified the owner's release-key
+  certificate. ADB became unavailable before a post-fix full scan-to-feed run,
+  so that end-to-end result remains unverified.
+- `flutter analyze --no-pub` passes; 6 unit tests pass.
+- Local signed arm64 APK (version code 2015, upload key):
+  `dist/csn-live-release-arm64-build15.apk` (with `.sha256`).
+- Builds for commit `e79dfb2`: Android run `51986113584` passed → release
+  `android-14`; iOS unsigned run `51986119130` passed → release `ios-11`; iOS
+  build check run `51985981848` passed.
+- Docs updated: `README.md`, `START_HERE.md`, `DOWNLOAD_BUILDS.md`,
+  `TODO_NEXT.md`, this file, `csn_live/FIREBASE_SETUP.md`,
+  `csn_live/docs/IOS_BUILD_HANDOFF.md`,
+  `csn_live/docs/STORE_RELEASE_CHECKLIST.md`.
+- Not tested on a real phone or a real camera/RTSP source yet. The recording
+  result and the overlay sync need a test with a real camera on the club Wi-Fi.
+- Not yet verified on the emulator after the LibVLC keep-rule fix: the QR image
+  handoff, unavailable-feed message, retry, and scanner return path.
+- Note: `pubspec.yaml` now takes `mobile_scanner` from a git commit
+  (`698567aaa9bb5946c6377f4ed1a2825eb5ede602`).
+
 ## Waiting
 
 - Paid Apple Developer Program for a signed `.ipa`.
@@ -166,3 +217,30 @@ Updated: 26 Dec 2026
   passwords. `dist/` and `seed-accounts.local.json` are ignored.
 - Do not touch the website project `csnliveweb`.
 - Do not publish an APK/AAB built with empty Firebase values.
+
+## RTSP video-track and recording follow-up (27 Dec 2026)
+
+- User report: camera label opens, LibVLC emits Playing and repeated buffering, but the app never reports video output; the overlay can render separately, so overlay visibility alone does not prove RTSP video is decoded.
+- Android now explicitly enables/selects a video track both when opening media and after LibVLC enters Playing, when stream tracks are available. Playback logs include `videoTrack` and `videoTracks`; buffering lines are rate limited.
+- Recording start/finalize errors are written to the app log. Before success, the app checks the native camera file and composed MP4 exist and are non-empty; the MP4 is still copied to the CSN.Live device gallery album.
+- Android arm64 release build 18 compiled. Artifact: `dist/csn-live-release-arm64-build18.apk`; SHA-256: `c91d61ff080f8053f0dd42045fe37b1c0fc78f1e7592e3a5eb4f115c456b18cf`.
+- Physical camera, OBS overlay composition and saved-video tests remain outstanding; no camera URL or credentials are recorded in the app log.
+
+## Visible video / disabled record button update (27 Dec 2026)
+
+- User screenshot showed camera picture while the UI remained OFFLINE. Their log contains `videoOutputPending`, followed by transport retries; the old Dart state handler accepted only `videoOutput` and ignored pending dimensions.
+- Native code emits `videoOutputPending` only after a positive LibVLC Vout count. Dart now converts that event to `videoOutput`, marks LIVE, clears the error and stops the fallback timer even if output dimensions are missing. The current default aspect ratio remains in use until dimensions arrive, and the recording button can unlock once the overlay is ready.
+- Rewrote root `README.md` and `csn_live/README.md` to document project locations, backend boundaries, scanner/player flow, previous scanner crash and false-LIVE fixes, current pending-dimensions fix, recording composition, save paths, build instructions and remaining physical-device checks.
+- Android arm64 release build 20 compiled successfully. Artifact: `dist/csn-live-release-arm64-build20.apk`; SHA-256: `23a6e78640e54cbe2dfc1a5433a8ee0349f2d470007f06f95de60d27cc19ba92`.
+- Final recording start/stop, overlay composition and saved MP4 playback must still be confirmed on the user's real camera/phone. No camera URLs or credentials are included in diagnostics.
+
+## Overlay, library and scanner usability pass (27 Dec 2026)
+
+- Rewrote root and Flutter-app README files with the project paths, Firebase boundary, camera workflow, recording/storage paths, prior fixes, current build/test state and outstanding physical-device checks.
+- Added scanner Back/cancel action that stops the scanner before returning.
+- Android overlay capture now scales canvas and bitmap together to preserve the full overlay instead of clipping large views. Android overlay main-page/HTTP failures and iOS navigation failures are surfaced; the camera page offers overlay reload. Capture waits for a first frame and refuses to finalize an overlay-configured session with zero overlay frames.
+- iOS overlay frame snapshots are capped at 1280 points to limit stored frame sizes. These Swift changes were not compiled on a Mac in this workspace.
+- Recording library lists only final `CSNLive_*.mp4` files, offers share and save-to-gallery actions, and shows retry feedback if loading the library fails. Finishing a recording still automatically copies it to Android MediaStore at `Pictures/CSN.Live` and keeps the app-session file.
+- Flutter analyzer: no issues. Existing tests: 6 passed. Android arm64 release build 21 compiled.
+- Artifact: `dist/csn-live-release-arm64-build21.apk`; SHA-256: `d3d1cb0f52828f9756c579e796995613c2d8c2c3af59835037314e7690db9199`.
+- Need physical-device validation of overlay appearance and composition, record/stop, gallery save, share, and the saved MP4. No store release or GitHub push was done.

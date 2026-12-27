@@ -22,15 +22,27 @@ For direct APK/IPA downloads or to start a fresh build, open
   club to set a new password. **Forgot password?** sends a reset link.
 - Cloud Functions `setClubLogin` and `deleteClubLogin` are live. Admin can add
   a club and its login in one step, and reset a club password.
+- Scanner-to-camera recording flow rebuilt (commit `e79dfb2`). Scan the
+  camera label (or pick a QR image from Photos) and the live camera feed opens
+  with the OBS overlay on top. **Record video** saves the camera picture and
+  overlay together in one file on the phone, in the CSN.Live album and the
+  Recordings list. The LibVLC JNI crash was reproduced and the release APK now
+  keeps the JNI-loaded classes; the rebuilt arm64 APK contains the missing
+  class and is signed with the release key. A post-fix emulator scan-to-feed
+  run is still pending because ADB became unavailable during retest. The
+  camera page has a clear feed error and **Try again** when the feed cannot
+  connect; this timeout path still needs post-fix device confirmation.
 - Android signing key, GitHub Actions and store packaging are ready. Latest
-  signed release: `android-11` (event save fix, commit `33a6614`):
-  `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-11`.
-- Latest uploaded iOS unsigned build: `ios-8` (event save fix, commit
-  `33a6614`):
-  `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-8`. To install
+  signed release: `android-14` (scanner-to-camera rebuild, commit `e79dfb2`):
+  `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-14`.
+- Latest uploaded iOS unsigned build: `ios-11` (scanner-to-camera rebuild,
+  commit `e79dfb2`):
+  `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-11`. To install
   it on an iPhone, sign it with a free Apple ID through Sideloadly or AltStore
   (`IOS_INSTALL_STEPS.txt` in the release).
-- Club delete crash and scanner crash are fixed. `mobile_scanner` is 7.5.1.
+- QR config tests and Flutter analysis pass. `mobile_scanner` is pinned to the
+  upstream Android lifecycle fix commit; real device and camera validation is
+  still needed.
   The scan page stops the camera before it closes and shows a **Try again**
   panel if the camera cannot open. A wrong QR keeps the page open and shows
   help: same Wi-Fi, try again, contact CSN.Live support. The app writes an
