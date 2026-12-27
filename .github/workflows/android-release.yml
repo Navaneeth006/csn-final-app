@@ -18,7 +18,7 @@ permissions:
 env:
   PROJECT_DIR: csn_live
   FLUTTER_VERSION: 3.44.2
-  BUILD_NUMBER: ${{ github.run_number }}
+  BUILD_NUMBER_OFFSET: 2000
 
 jobs:
   android:
@@ -85,11 +85,12 @@ jobs:
         run: |
           set -euo pipefail
           cd "$PROJECT_DIR"
+          RELEASE_BUILD_NUMBER="$((BUILD_NUMBER_OFFSET + GITHUB_RUN_NUMBER))"
           flutter pub get
           flutter analyze --no-pub
           flutter test --no-pub
-          flutter build apk --release --build-number "$BUILD_NUMBER" --split-per-abi --target-platform android-arm64 --dart-define-from-file=firebase_defines.json
-          flutter build appbundle --release --build-number "$BUILD_NUMBER" --dart-define-from-file=firebase_defines.json
+          flutter build apk --release --build-number "$RELEASE_BUILD_NUMBER" --split-per-abi --target-platform android-arm64 --dart-define-from-file=firebase_defines.json
+          flutter build appbundle --release --build-number "$RELEASE_BUILD_NUMBER" --dart-define-from-file=firebase_defines.json
 
       - name: Collect the release files
         run: |
