@@ -12,8 +12,9 @@ Camera labels include the camera name, RTSP/RTSPS/RTMP/HTTP stream address, opti
 
 - Native Android playback uses LibVLC. It tries the camera's automatic transport, then RTSP/TCP with hardware decoding, then RTSP/TCP with software decoding.
 - The overlay uses a separate browser view and is captured at 5 fps for saved video. It can render even when the RTSP picture is not ready, so overlay visibility alone is not proof of camera video.
-- Overlay frame capture preserves aspect ratio while downscaling large Android views; iOS capture is capped to reduce frame size. Overlay page/navigation failures show a readable error and Android offers **Reload overlay**. Recording waits for a first captured overlay frame and fails clearly if a configured overlay produced no frames instead of silently saving a video without the overlay.
-- LIVE requires a LibVLC video output. The latest fix accepts `videoOutputPending`; native Android sends it only after a positive LibVLC output count, even when track dimensions are pending. It keeps the default aspect ratio until dimensions arrive and enables the record button. `Playing` by itself is not enough.
+- Overlay frame capture preserves aspect ratio while downscaling large views; iOS capture is capped to 1280 points to reduce frame size. Overlay page/navigation failures show a readable error and **Reload overlay** on both Android and iOS; iOS includes the HTTP status code and does not capture frames until the page has loaded. Recording waits for a first captured overlay frame and fails clearly if a configured overlay produced no frames instead of silently saving a video without the overlay.
+- LIVE requires a LibVLC video output. The latest fix accepts `videoOutputPending`; native Android sends it only after a positive LibVLC output count, and iOS sends it only when `hasVideoOut` is true, even when track dimensions are pending. It keeps the default aspect ratio until dimensions arrive and enables the record button. `Playing` by itself is not enough.
+- Android (`RtspPlayerPlatformView.kt`) and iOS (`ios/Runner/AppDelegate.swift`, MobileVLCKit 3.7.5) use the same player rules: select the first video track when playback starts, emit `videoOutput`, `videoOutputPending` and `videoOutputLost`, add `:rtsp-tcp` for TCP retries and `:avcodec-hw=none` for the software-decoder retry, and use a 1200 ms network cache. The shared Dart code handles the rest on both platforms.
 - Press **Record video** after the camera is LIVE and any configured overlay is ready. LibVLC writes the camera source under the app's Documents `recordings/session_<time>/camera/` directory. On stop, FFmpeg combines camera video, captured overlay frames and the optional watermark into an MP4. The MP4 stays in the app's session folder and is copied to Android MediaStore at `Pictures/CSN.Live`, visible in gallery and file-browsing apps. Android uses a foreground recording service and stops recording at 60 minutes.
 - The app verifies that the source and composed MP4 exist and are non-empty, and records recording errors in `csn_live_crash_log.txt`. Test start, stop, composition, gallery save and playback on the real camera/device before relying on the workflow.
 - The Recordings library shows only final `CSNLive_*.mp4` files and provides **Share recording** and **Save a copy to gallery** actions. The gallery copy is also attempted automatically when recording is finished.
@@ -36,6 +37,15 @@ Build 21 was compiled from this source with the positive-output LIVE fix:
 - SHA-256: `d3d1cb0f52828f9756c579e796995613c2d8c2c3af59835037314e7690db9199`
 
 The signed Android [android-16 release](https://github.com/Navaneeth006/csn-final-app/releases/tag/android-16) contains the APK, AAB, checksum and Play Store package from this source. It uses Android version code 2016. Flutter analysis reports no issues and all six existing tests pass. Physical-device recording, overlay composition, share, and saved-file playback tests are outstanding.
+
+## Current iOS build
+
+The iOS player and overlay fixes from the Android 16 release are in this source (commit `edf1451`). The GitHub iOS compile check passed. The `iOS unsigned IPA` workflow built an unsigned IPA (run 52254426095, 28 Dec 2026):
+
+- Local copy: `../dist/ios-build/build-12/csn-live-unsigned.ipa`
+- SHA-256: `840995d7b10066361c7bcaf484712d85c01d1c9c0d3161f792537c95a699d17f`
+
+It is not signed by Apple and not on GitHub Releases. Sign and install it from Windows with Sideloadly or AltStore and a free Apple ID. A signed build and the full device test need the MacBook with Xcode.
 
 ## Source map
 
