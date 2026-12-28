@@ -40,12 +40,13 @@ The signed Android [android-16 release](https://github.com/Navaneeth006/csn-fina
 
 ## Current iOS build
 
-The iOS player and overlay fixes from the Android 16 release are in this source (commit `edf1451`). The GitHub iOS compile check passed. The `iOS unsigned IPA` workflow built an unsigned IPA (run 52254426095, 28 Dec 2026):
+The iOS player and overlay fixes from the Android 16 release are in this source (commit `edf1451`). The GitHub iOS compile check passed. The unsigned IPA is published as GitHub release [ios-12](https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-12) (tag `ios-12` at `b55e406`, run 52256598099, 28 Dec 2026):
 
-- Local copy: `../dist/ios-build/build-12/csn-live-unsigned.ipa`
-- SHA-256: `840995d7b10066361c7bcaf484712d85c01d1c9c0d3161f792537c95a699d17f`
+- Release files: `csn-live-unsigned.ipa`, `IOS_INSTALL_STEPS.txt`, `SHA256SUMS.txt`
+- Local copy: `../dist/ios-build/release-ios-12/csn-live-unsigned.ipa`
+- SHA-256: `d315ffb0b0b9d7c3f5045c156d56f06f3df6bcf3f6abb4a5acf44d121fc24146`
 
-It is not signed by Apple and not on GitHub Releases. Sign and install it from Windows with Sideloadly or AltStore and a free Apple ID. A signed build and the full device test need the MacBook with Xcode.
+It is not signed by Apple. Sign and install it from Windows with Sideloadly or AltStore and a free Apple ID. A signed build and the full device test need the MacBook with Xcode.
 
 ## Source map
 
