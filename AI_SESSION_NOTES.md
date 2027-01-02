@@ -253,6 +253,14 @@ Updated: 26 Dec 2026
 - The iOS compile check passed for the updated source, but this workspace did not produce or publish a new IPA. The existing `ios-11` release is still the latest downloadable iOS artifact.
 - Real-device verification of overlay alignment, recording, gallery save, share, and playback remains outstanding. The release build is available for the user to test; no camera or account credentials were committed.
 
+## H.264 recording compatibility fix (2 Jan 2027)
+
+- User reports that Record starts and stops but the saved clip is black or rejected by gallery/share apps. Start/stop toggle behavior itself is working; the failure happens after stop when the camera and overlay are finalized into an MP4.
+- Root cause addressed: the Android finalizer used MPEG-4 Part 2 (`mpeg4`) and considered a non-empty output file successful. That did not guarantee a broadly playable video stream.
+- Android now encodes the composed output as H.264 using Android MediaCodec and an even-sized `yuv420p` frame. Before gallery save or success UI, FFprobe verifies a video stream and dimensions, then FFmpeg decodes a frame. Errors are surfaced instead of silently registering unusable output.
+- Flutter analysis passed. Android arm64 release APK build number 2017 compiled successfully at `dist/csn-live-release-arm64-build2017.apk`; SHA-256: `FEE89C933FD55874B2CACC967295A8CBD4A142286B9D1C1D20C2DF235243F49D`.
+- This workspace has no camera feed to validate. A phone test of actual camera content, overlay timing, audio, gallery playback and sharing is still needed. The fix has not yet been pushed or published to GitHub.
+
 ## Android update analysis (27 Dec 2026, commits `7e04b1d`, `042c052`, `48fc35c`)
 
 - Local branch `final` matches GitHub `final/main` at `48fc35c`. Working tree clean. New GitHub release `android-16` (local signed build 21 APK is in `dist/csn-live-release-arm64-build21.apk`). iOS release is still `ios-11` (no new IPA).

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -14,6 +15,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
 import 'package:ffmpeg_kit_flutter_new_video/ffmpeg_kit.dart';
+import 'package:ffmpeg_kit_flutter_new_video/ffprobe_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_video/return_code.dart';
 
 import 'camera_config.dart';
@@ -638,10 +640,12 @@ class _CameraPageState extends State<CameraPage> {
       if (watermarkPath != null) {
         filters.add('[$inputIndex:v]scale=240:-1[brand]');
         filters.add(
-          '[base][brand]overlay=main_w-overlay_w-24:24:format=auto[vout]',
+          '[base][brand]overlay=main_w-overlay_w-24:24:format=auto,scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p[vout]',
         );
       } else {
-        filters.add('[base]null[vout]');
+        filters.add(
+          '[base]scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p[vout]',
+        );
       }
       final args = <String>['-y', '-i', source.path];
       if (hasFrames) {
@@ -663,9 +667,22 @@ class _CameraPageState extends State<CameraPage> {
         '-map',
         '0:a?',
         '-c:v',
-        'mpeg4',
-        '-q:v',
-        '4',
+        Platform.isAndroid ? 'h264_mediacodec' : 'mpeg4',
+        if (Platform.isAndroid) ...[
+          '-b:v',
+          '6M',
+          '-maxrate',
+          '8M',
+          '-bufsize',
+          '12M',
+          '-g',
+          '50',
+        ] else ...[
+          '-q:v',
+          '4',
+        ],
+        '-pix_fmt',
+        'yuv420p',
         '-c:a',
         'aac',
         '-b:a',
@@ -677,12 +694,17 @@ class _CameraPageState extends State<CameraPage> {
       ]);
       final ffmpeg = await FFmpegKit.executeWithArguments(args);
       if (!ReturnCode.isSuccess(await ffmpeg.getReturnCode())) {
-        throw StateError('Could not compose the camera and overlay video.');
+        final details = (await ffmpeg.getOutput() ?? '').trim();
+        throw StateError(
+          'Could not encode the camera and overlay as a playable video.'
+          '${details.isEmpty ? '' : ' $details'}',
+        );
       }
       final rendered = File(output);
       if (!await rendered.exists() || await rendered.length() == 0) {
         throw StateError('Video composition returned an empty file.');
       }
+      await _verifyPlayableRecording(output);
       await Gal.putVideo(output, album: 'CSN.Live');
       CrashLog.trace(
         'recording: saved to device gallery (${await rendered.length()} bytes)',
@@ -710,6 +732,53 @@ class _CameraPageState extends State<CameraPage> {
     } finally {
       _saving = false;
     }
+  }
+
+  Future<void> _verifyPlayableRecording(String path) async {
+    final probe = await FFprobeKit.executeWithArguments([
+      '-v',
+      'error',
+      '-select_streams',
+      'v:0',
+      '-show_entries',
+      'stream=codec_name,width,height',
+      '-of',
+      'json',
+      path,
+    ]);
+    if (!ReturnCode.isSuccess(await probe.getReturnCode())) {
+      throw StateError('The saved video has no readable video track.');
+    }
+    final probeOutput = await probe.getOutput() ?? '';
+    final parsed = jsonDecode(probeOutput) as Map<String, dynamic>;
+    final streams = parsed['streams'] as List<dynamic>? ?? const [];
+    if (streams.isEmpty) {
+      throw StateError('The saved video has no readable video track.');
+    }
+    final video = streams.first as Map<String, dynamic>;
+    final width = video['width'] as int? ?? 0;
+    final height = video['height'] as int? ?? 0;
+    if (width < 2 || height < 2) {
+      throw StateError('The saved video has invalid picture dimensions.');
+    }
+
+    final decode = await FFmpegKit.executeWithArguments([
+      '-v',
+      'error',
+      '-i',
+      path,
+      '-frames:v',
+      '1',
+      '-f',
+      'null',
+      '-',
+    ]);
+    if (!ReturnCode.isSuccess(await decode.getReturnCode())) {
+      throw StateError('The saved video could not decode its first picture.');
+    }
+    CrashLog.trace(
+      'recording: verified ${video['codec_name']} ${width}x$height',
+    );
   }
 
   String _elapsed() {

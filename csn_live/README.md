@@ -16,7 +16,7 @@ Camera labels include the camera name, RTSP/RTSPS/RTMP/HTTP stream address, opti
 - LIVE requires a LibVLC video output. The latest fix accepts `videoOutputPending`; native Android sends it only after a positive LibVLC output count, and iOS sends it only when `hasVideoOut` is true, even when track dimensions are pending. It keeps the default aspect ratio until dimensions arrive and enables the record button. `Playing` by itself is not enough.
 - Android (`RtspPlayerPlatformView.kt`) and iOS (`ios/Runner/AppDelegate.swift`, MobileVLCKit 3.7.5) use the same player rules: select the first video track when playback starts, emit `videoOutput`, `videoOutputPending` and `videoOutputLost`, add `:rtsp-tcp` for TCP retries and `:avcodec-hw=none` for the software-decoder retry, and use a 1200 ms network cache. The shared Dart code handles the rest on both platforms.
 - Press **Record video** after the camera is LIVE and any configured overlay is ready. LibVLC writes the camera source under the app's Documents `recordings/session_<time>/camera/` directory. On stop, FFmpeg combines camera video, captured overlay frames and the optional watermark into an MP4. The MP4 stays in the app's session folder and is copied to Android MediaStore at `Pictures/CSN.Live`, visible in gallery and file-browsing apps. Android uses a foreground recording service and stops recording at 60 minutes.
-- The app verifies that the source and composed MP4 exist and are non-empty, and records recording errors in `csn_live_crash_log.txt`. Test start, stop, composition, gallery save and playback on the real camera/device before relying on the workflow.
+- The app verifies that the source exists and is non-empty. Android composes the final MP4 using H.264 via MediaCodec; before gallery save or success, FFprobe checks the video track and dimensions and FFmpeg decodes the first frame. This catches unusable output that a file-size check misses. Test start, stop, composition, gallery save, share and playback on the real camera/device before relying on the workflow.
 - The Recordings library shows only final `CSNLive_*.mp4` files and provides **Share recording** and **Save a copy to gallery** actions. The gallery copy is also attempted automatically when recording is finished.
 
 ## Fix history
@@ -30,13 +30,13 @@ Camera labels include the camera name, RTSP/RTSPS/RTMP/HTTP stream address, opti
 
 ## Current local APK
 
-Build 21 was compiled from this source with the positive-output LIVE fix:
+Build 2017 was compiled from this source with the H.264 MP4 recording fix:
 
-- `../dist/csn-live-release-arm64-build21.apk`
-- `../dist/csn-live-release-arm64-build21.apk.sha256`
-- SHA-256: `d3d1cb0f52828f9756c579e796995613c2d8c2c3af59835037314e7690db9199`
+- `../dist/csn-live-release-arm64-build2017.apk`
+- `../dist/csn-live-release-arm64-build2017.apk.sha256`
+- SHA-256: `FEE89C933FD55874B2CACC967295A8CBD4A142286B9D1C1D20C2DF235243F49D`
 
-The signed Android [android-16 release](https://github.com/Navaneeth006/csn-final-app/releases/tag/android-16) contains the APK, AAB, checksum and Play Store package from this source. It uses Android version code 2016. Flutter analysis reports no issues and all six existing tests pass. Physical-device recording, overlay composition, share, and saved-file playback tests are outstanding.
+Flutter analysis reports no issues. The current GitHub Android release is still [android-16](https://github.com/Navaneeth006/csn-final-app/releases/tag/android-16); this recording fix has not yet been published as a GitHub release. Physical-device recording, overlay composition, share, and saved-file playback tests are outstanding.
 
 ## Current iOS build
 
