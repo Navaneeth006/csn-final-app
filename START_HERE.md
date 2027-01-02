@@ -33,8 +33,8 @@ For direct APK/IPA downloads or to start a fresh build, open
   camera page has a clear feed error and **Try again** when the feed cannot
   connect; this timeout path still needs post-fix device confirmation.
 - Android signing key, GitHub Actions and store packaging are ready. Latest
-  signed release: `android-17` (H.264 recording compatibility fix):
-  `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-17`.
+  signed release: `android-18` (H.264 recording, grid library and safety guide):
+  `https://github.com/Navaneeth006/csn-final-app/releases/tag/android-18`.
 - Latest uploaded iOS unsigned build: `ios-11` (scanner-to-camera rebuild,
   commit `e79dfb2`):
   `https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-11`. To install

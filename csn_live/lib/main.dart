@@ -610,6 +610,7 @@ class _CameraPageState extends State<CameraPage> {
       return;
     }
     _saving = true;
+    File? pendingOutput;
     _timer?.cancel();
     try {
       final session = _session;
@@ -640,11 +641,14 @@ class _CameraPageState extends State<CameraPage> {
         (file) => file.lengthSync() > 0,
         orElse: () => throw StateError('The camera recording file is empty.'),
       );
+      await _waitForSourceToStopGrowing(source);
       CrashLog.trace(
         'recording: camera file ready (${source.lengthSync()} bytes)',
       );
-      final output =
-          '${session.path}/CSNLive_${DateTime.now().millisecondsSinceEpoch}.mp4';
+      final recordingId = DateTime.now().millisecondsSinceEpoch;
+      final output = '${session.path}/CSNLive_$recordingId.mp4';
+      final stagingOutput = File('${session.path}/.pending_$recordingId.mp4');
+      pendingOutput = stagingOutput;
       final hasFrames =
           frameCount > 0 &&
           File('${session.path}/frame_000000.png').existsSync();
@@ -728,7 +732,7 @@ class _CameraPageState extends State<CameraPage> {
         '-shortest',
         '-movflags',
         '+faststart',
-        output,
+        stagingOutput.path,
       ]);
       final ffmpeg = await FFmpegKit.executeWithArguments(args);
       if (!ReturnCode.isSuccess(await ffmpeg.getReturnCode())) {
@@ -738,15 +742,23 @@ class _CameraPageState extends State<CameraPage> {
           '${details.isEmpty ? '' : ' $details'}',
         );
       }
-      final rendered = File(output);
+      final rendered = stagingOutput;
       if (!await rendered.exists() || await rendered.length() == 0) {
         throw StateError('Video composition returned an empty file.');
       }
-      await _verifyPlayableRecording(output);
-      await Gal.putVideo(output, album: 'CSN.Live');
+      await _verifyPlayableRecording(rendered.path);
+      final completed = await rendered.rename(output);
       CrashLog.trace(
-        'recording: saved to device gallery (${await rendered.length()} bytes)',
+        'recording: finalized in app library (${await completed.length()} bytes)',
       );
+      var gallerySaved = true;
+      try {
+        await Gal.putVideo(output, album: 'CSN.Live');
+        CrashLog.trace('recording: copied to device gallery');
+      } catch (error) {
+        gallerySaved = false;
+        CrashLog.record('recording gallery copy', error);
+      }
       if (mounted) {
         setState(() {
           _recording = false;
@@ -754,11 +766,24 @@ class _CameraPageState extends State<CameraPage> {
           _error = null;
         });
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Recording saved to this device.')),
+          SnackBar(
+            content: Text(
+              gallerySaved
+                  ? 'Recording saved to CSN.Live and your gallery.'
+                  : 'Recording saved in CSN.Live. Gallery copy failed; retry it from the library.',
+            ),
+          ),
         );
       }
     } catch (e) {
       CrashLog.record('recording finalize', e);
+      try {
+        if (pendingOutput != null && await pendingOutput.exists()) {
+          await pendingOutput.delete();
+        }
+      } catch (cleanupError) {
+        CrashLog.record('recording temporary cleanup', cleanupError);
+      }
       if (mounted) {
         setState(() {
           _recording = false;
@@ -770,6 +795,26 @@ class _CameraPageState extends State<CameraPage> {
     } finally {
       _saving = false;
     }
+  }
+
+  Future<void> _waitForSourceToStopGrowing(File source) async {
+    int? previousSize;
+    var stableReads = 0;
+    for (var attempt = 0; attempt < 20; attempt++) {
+      if (!await source.exists()) {
+        throw StateError('The camera recording file disappeared while stopping.');
+      }
+      final size = await source.length();
+      if (size > 0 && size == previousSize) {
+        stableReads++;
+        if (stableReads >= 3) return;
+      } else {
+        stableReads = 0;
+      }
+      previousSize = size;
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+    throw StateError('The camera recording file did not finish writing. Try again.');
   }
 
   Future<void> _verifyPlayableRecording(String path) async {
@@ -1144,6 +1189,13 @@ class BrowserOverlayState extends State<BrowserOverlay> {
   }
 }
 
+class _RecordingEntry {
+  const _RecordingEntry({required this.file, required this.stat});
+
+  final File file;
+  final FileStat stat;
+}
+
 class RecordingsPage extends StatefulWidget {
   const RecordingsPage({super.key});
   @override
@@ -1151,7 +1203,7 @@ class RecordingsPage extends StatefulWidget {
 }
 
 class _RecordingsPageState extends State<RecordingsPage> {
-  late Future<List<File>> _files;
+  late Future<List<_RecordingEntry>> _files;
   final Set<String> _selectedPaths = {};
   bool _selectionMode = false;
 
@@ -1164,26 +1216,35 @@ class _RecordingsPageState extends State<RecordingsPage> {
     _files = _loadFiles();
   }
 
-  Future<List<File>> _loadFiles() async {
+  Future<List<_RecordingEntry>> _loadFiles() async {
     final documents = await getApplicationDocumentsDirectory();
     final folder = Directory(
       '${documents.path}${Platform.pathSeparator}recordings',
     );
     if (!await folder.exists()) return const [];
-    final files = await folder
+    final candidates = await folder
         .list(recursive: true)
         .where(
           (entity) =>
               entity is File &&
               entity.path.toLowerCase().endsWith('.mp4') &&
-              entity.uri.pathSegments.last.startsWith('CSNLive_') &&
-              entity.existsSync() &&
-              entity.lengthSync() > 0,
+              entity.uri.pathSegments.last.startsWith('CSNLive_'),
         )
         .cast<File>()
         .toList();
-    files.sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
-    return files;
+    final entries = <_RecordingEntry>[];
+    for (final file in candidates) {
+      try {
+        final stat = await file.stat();
+        if (stat.type == FileSystemEntityType.file && stat.size > 0) {
+          entries.add(_RecordingEntry(file: file, stat: stat));
+        }
+      } on FileSystemException catch (error) {
+        CrashLog.record('recordings list stat', error);
+      }
+    }
+    entries.sort((a, b) => b.stat.modified.compareTo(a.stat.modified));
+    return entries;
   }
 
   void _refresh() => setState(() => _files = _loadFiles());
@@ -1195,7 +1256,7 @@ class _RecordingsPageState extends State<RecordingsPage> {
     });
   }
 
-  void _selectAll(List<File> files) {
+  void _selectAll(List<_RecordingEntry> files) {
     setState(() {
       if (_selectedPaths.length == files.length) {
         _selectedPaths.clear();
@@ -1203,7 +1264,7 @@ class _RecordingsPageState extends State<RecordingsPage> {
       } else {
         _selectedPaths
           ..clear()
-          ..addAll(files.map((file) => file.path));
+          ..addAll(files.map((entry) => entry.file.path));
         _selectionMode = true;
       }
     });
@@ -1401,7 +1462,7 @@ class _RecordingsPageState extends State<RecordingsPage> {
         ),
       ],
     ),
-    body: FutureBuilder<List<File>>(
+    body: FutureBuilder<List<_RecordingEntry>>(
       future: _files,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
@@ -1428,7 +1489,7 @@ class _RecordingsPageState extends State<RecordingsPage> {
             ),
           );
         }
-        final files = snapshot.data ?? const <File>[];
+        final files = snapshot.data ?? const <_RecordingEntry>[];
         if (files.isEmpty) {
           return const Center(
             child: Text(
@@ -1447,8 +1508,9 @@ class _RecordingsPageState extends State<RecordingsPage> {
           ),
           itemCount: files.length,
           itemBuilder: (context, index) {
-            final file = files[index];
-            final stat = file.statSync();
+            final entry = files[index];
+            final file = entry.file;
+            final stat = entry.stat;
             final selected = _selectedPaths.contains(file.path);
             return Card(
               clipBehavior: Clip.antiAlias,

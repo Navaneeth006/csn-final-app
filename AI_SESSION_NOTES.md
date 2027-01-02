@@ -270,6 +270,15 @@ Updated: 26 Dec 2026
 - Flutter analysis passed. Android arm64 build 2018 compiled to `dist/csn-live-release-arm64-build2018.apk`; SHA-256 `FEE40B6576EED9E08FA79A5338DDEA07F9A7ED5D85F54A15B3F366AC7E08C00B`.
 - Real-camera and phone interruption tests remain outstanding. Delete applies to CSN.Live's local session; copies in the phone Gallery need to be deleted from the Gallery app.
 
+## Recording finalization and library performance follow-up (2 Jan 2027)
+
+- Before composition, wait for the native LibVLC source file size to remain stable across repeated reads. If it keeps changing, show an error and keep the source session.
+- FFmpeg now writes to a hidden staging MP4, verifies the video stream and decodes a frame, then renames the file to its visible `CSNLive_*.mp4` name in the same session directory. Interrupted composition no longer appears as a finished library item.
+- Gallery copy is treated as a separate step: a Gallery failure leaves the verified CSN.Live file playable and offers a clear retry from the recordings menu.
+- The library loads file metadata asynchronously and caches it in each entry, avoiding synchronous size/date calls while building visible grid tiles.
+- Flutter analysis passed; Android arm64 APK build 2019 compiled at `dist/csn-live-release-arm64-build2019.apk`, SHA-256 `0DA060EA203615580F04176DCF9CBC1BC817FB4709A5E703F141BADD04D557D0`.
+- Real hardware testing remains required for a live camera, lock screen, calls, gallery playback, multi-phone access and share actions.
+
 ## Android update analysis (27 Dec 2026, commits `7e04b1d`, `042c052`, `48fc35c`)
 
 - Local branch `final` matches GitHub `final/main` at `48fc35c`. Working tree clean. New GitHub release `android-16` (local signed build 21 APK is in `dist/csn-live-release-arm64-build21.apk`). iOS release is still `ios-11` (no new IPA).

@@ -30,13 +30,13 @@ Camera labels include the camera name, RTSP/RTSPS/RTMP/HTTP stream address, opti
 
 ## Current local APK
 
-Build 2018 was compiled from this source with the H.264 MP4 recording fix and the recordings grid/multi-select actions:
+Build 2019 was compiled from this source with H.264 recording, the recordings grid/multi-select actions, and safer MP4 finalization:
 
-- `../dist/csn-live-release-arm64-build2018.apk`
-- `../dist/csn-live-release-arm64-build2018.apk.sha256`
-- SHA-256: `FEE40B6576EED9E08FA79A5338DDEA07F9A7ED5D85F54A15B3F366AC7E08C00B`
+- `../dist/csn-live-release-arm64-build2019.apk`
+- `../dist/csn-live-release-arm64-build2019.apk.sha256`
+- SHA-256: `0DA060EA203615580F04176DCF9CBC1BC817FB4709A5E703F141BADD04D557D0`
 
-Flutter analysis reports no issues. The H.264 recording fix is published in [android-17](https://github.com/Navaneeth006/csn-final-app/releases/tag/android-17); build 2018 adds the grid and multi-select changes and is pending its GitHub release. Physical-device recording, overlay composition, share, and saved-file playback tests are outstanding.
+Flutter analysis reports no issues. The current GitHub release is [android-18](https://github.com/Navaneeth006/csn-final-app/releases/tag/android-18). Build 2019 adds stable-source waiting, atomic MP4 publishing, gallery failure handling, and asynchronous file metadata reads and is pending its GitHub release. Physical-device recording, overlay composition, share, and saved-file playback tests are outstanding.
 
 ## Current iOS build
 
