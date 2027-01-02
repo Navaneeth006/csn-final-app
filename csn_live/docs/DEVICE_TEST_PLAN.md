@@ -139,6 +139,29 @@ Write down the test number and what happened. A photo of the screen helps.
 2. The phone asks for **Local Network** permission when the camera plays. Allow it. If you said no, the camera will not connect.
 3. Rotate the phone during playback and during a recording. Note the result.
 
+## Test 21 — Recordings grid and actions
+
+**Do:** open **Recordings** with at least three completed videos.
+**Expect:** square video tiles show a central play control and a three-dot menu. Tap a tile to play it. Use its menu to share, save to Gallery, or delete it from CSN.Live.
+**Also check:** long-press a tile, select another, use **Select all**, then share both. Cancel a delete confirmation once; no files should be removed. Confirm a delete; the selected app recordings disappear. A previous Gallery copy remains there, as the confirmation explains.
+
+## Test 22 — More than one phone on one camera QR
+
+**Do:** connect two phones to the camera Wi-Fi and scan the same camera QR on both.
+**Expect:** each phone attempts its own RTSP connection and can record to its own local storage. Neither recording is sent to the other phone or Firebase.
+**If one phone buffers or cannot connect:** check the camera model's simultaneous RTSP client limit and the Wi-Fi access point load. The QR label itself does not increase that limit. Try one phone at a time and record the difference.
+
+## Test 23 — Android screen lock and interruptions
+
+**Do:** on Android, start a short recording, lock the screen for two minutes, then unlock and stop it using CSN.Live. Repeat once while the app is in the background. If practical, receive a phone call during a short test.
+**Expect:** the foreground recording notification remains visible and its Stop action works. The app uses CPU and Wi-Fi locks while the recording service is active. After a call or network interruption, check the saved video for gaps and check the overlay; a live camera or overlay can still pause even while the service remains active.
+**Power loss/force-stop:** do not treat these as protected cases. Shutting down the phone, force-stopping the app, or losing battery can interrupt the camera source before CSN.Live finalizes the MP4.
+
+## Test 24 — Low storage and failed finalization
+
+**Do:** with a few hundred MB free, record a short clip and stop. Do not fill storage deliberately on a device with important data.
+**Expect:** successful finalization verifies a video stream and decodes a frame before showing success and copying to Gallery. If encoding or storage fails, the app displays an error and does not claim the unusable output was saved. Check the app log and available storage.
+
 ---
 
 ## What to send back

@@ -259,7 +259,16 @@ Updated: 26 Dec 2026
 - Root cause addressed: the Android finalizer used MPEG-4 Part 2 (`mpeg4`) and considered a non-empty output file successful. That did not guarantee a broadly playable video stream.
 - Android now encodes the composed output as H.264 using Android MediaCodec and an even-sized `yuv420p` frame. Before gallery save or success UI, FFprobe verifies a video stream and dimensions, then FFmpeg decodes a frame. Errors are surfaced instead of silently registering unusable output.
 - Flutter analysis passed. Android arm64 release APK build number 2017 compiled successfully at `dist/csn-live-release-arm64-build2017.apk`; SHA-256: `FEE89C933FD55874B2CACC967295A8CBD4A142286B9D1C1D20C2DF235243F49D`.
-- This workspace has no camera feed to validate. A phone test of actual camera content, overlay timing, audio, gallery playback and sharing is still needed. The fix has not yet been pushed or published to GitHub.
+- This workspace has no camera feed to validate. A phone test of actual camera content, overlay timing, audio, gallery playback and sharing is still needed. The H.264 source fix was pushed as `7fb61e4` and published in Android release `android-17`.
+
+## Recordings library and safety UX (2 Jan 2027)
+
+- Replaced the linear recordings list with a lazy two-column square grid with a center play affordance and per-video three-dot menu for play, share, save to Gallery and delete.
+- Added long-press and toolbar selection, select-all/clear, multi-file share and confirmed multi-delete. Delete removes the app session and its intermediate files; an already saved Gallery copy is explicitly left in place and the dialog says so.
+- Added an in-app recording safety sheet: each phone independently connects to the same RTSP URL and records locally; concurrent viewing is limited by camera and Wi-Fi capacity; Android foreground service plus CPU/Wi-Fi locks support screen lock/background; calls/network loss can create gaps; shutdown, force-stop or power loss cannot be guaranteed.
+- Expanded `docs/DEVICE_TEST_PLAN.md` with grid actions, multi-phone, Android lock/call, storage and failure checks.
+- Flutter analysis passed. Android arm64 build 2018 compiled to `dist/csn-live-release-arm64-build2018.apk`; SHA-256 `FEE40B6576EED9E08FA79A5338DDEA07F9A7ED5D85F54A15B3F366AC7E08C00B`.
+- Real-camera and phone interruption tests remain outstanding. Delete applies to CSN.Live's local session; copies in the phone Gallery need to be deleted from the Gallery app.
 
 ## Android update analysis (27 Dec 2026, commits `7e04b1d`, `042c052`, `48fc35c`)
 

@@ -78,21 +78,21 @@ Flutter writes the arm64 APK under `csn_live/build/app/outputs/flutter-apk/`. Th
 
 ## Current release and test status
 
-- Local Android build 2017 contains the recording compatibility fix. Android final recordings now encode as H.264 MP4, and the app probes the result and decodes a frame before adding it to the gallery or reporting success.
+- Local Android build 2018 contains the H.264 recording fix and the new grid library with multi-select share/delete and an in-app recording safety guide. Android final recordings encode as H.264 MP4 and are probed and frame-decoded before gallery save or success.
 - The user reports that the camera image is visible, while the app incorrectly marked it offline when dimensions were pending. Build 21 changes that status rule. A physical phone check of the record button, start/stop, overlay composition, gallery save, share action, and playback of the saved MP4 is still required.
 - Android signed APK, AAB, checksum and Play Store package are published from the existing GitHub Actions workflow when an `android-*` release tag is pushed.
-- Latest signed GitHub Android release before this recording fix: [android-16](https://github.com/Navaneeth006/csn-final-app/releases/tag/android-16). It includes the APK, AAB, checksum file, and Play Store package. The workflow sets Android version codes to 2000 plus the release run number.
+- Latest signed GitHub Android release: [android-17](https://github.com/Navaneeth006/csn-final-app/releases/tag/android-17). It contains the H.264 recording fix. Build 2018 adds the library grid and safety guide and is waiting for its signed GitHub release. Android version codes are 2000 plus the release run number.
 - iOS now has the same player and overlay fixes as Android in `csn_live/ios/Runner/AppDelegate.swift`: it selects the first video track when playback starts, emits `videoOutput`, `videoOutputPending` and `videoOutputLost`, uses the same automatic → RTSP/TCP hardware → RTSP/TCP software retry options (`:rtsp-tcp`, `:avcodec-hw=none`), uses a 1200 ms network cache, and reports overlay load and HTTP errors.
 - The iOS compile check passed on GitHub for commit `edf1451` (run 52252470389).
 - Latest unsigned GitHub iOS release: [ios-12](https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-12). It has `csn-live-unsigned.ipa`, `IOS_INSTALL_STEPS.txt` and `SHA256SUMS.txt`. The IPA was built from tag `ios-12` (`b55e406`, run 52256598099) with SHA-256 `d315ffb0b0b9d7c3f5045c156d56f06f3df6bcf3f6abb4a5acf44d121fc24146`. It is not signed by Apple. To test on an iPhone from Windows, sign and install it with Sideloadly or AltStore and a free Apple ID. A local copy is at `dist/ios-build/release-ios-12/csn-live-unsigned.ipa`.
 - iOS real-phone checks for camera playback, overlay, recording, share, gallery save and playback are still pending, and no new signed IPA exists yet.
 - Existing public club/event and Firebase flows were not changed as part of this update.
-- `flutter analyze --no-pub` passed for the recording fix. Android arm64 release build 2017 compiled successfully. The Android phone camera/record/share workflow still needs a physical-device run.
+- `flutter analyze --no-pub` passed for these changes. Android arm64 release build 2018 compiled successfully. The Android phone camera/record/share workflow still needs a physical-device run.
 
 ### Current local Android APK
 
-- [Arm64 APK](dist/csn-live-release-arm64-build2017.apk)
-- [APK checksum](dist/csn-live-release-arm64-build2017.apk.sha256)
-- SHA-256: `FEE89C933FD55874B2CACC967295A8CBD4A142286B9D1C1D20C2DF235243F49D`
+- [Arm64 APK](dist/csn-live-release-arm64-build2018.apk)
+- [APK checksum](dist/csn-live-release-arm64-build2018.apk.sha256)
+- SHA-256: `FEE40B6576EED9E08FA79A5338DDEA07F9A7ED5D85F54A15B3F366AC7E08C00B`
 
 See `csn_live/README.md`, `csn_live/FIREBASE_SETUP.md`, `csn_live/docs/DEVICE_TEST_PLAN.md`, `TODO_NEXT.md`, and `DOWNLOAD_BUILDS.md` for app-specific setup and follow-up work.

@@ -440,6 +440,44 @@ class _CameraPageState extends State<CameraPage> {
     );
   }
 
+  void _showRecordingSafety() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Recording and connection safety',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'More than one phone can scan the same label. Each phone opens its own camera connection and saves its own recording. The camera and Wi-Fi must support all connected phones; otherwise a phone may buffer or fail to connect.',
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'On Android, a foreground recording service keeps the CPU and Wi-Fi awake while the screen is locked or CSN.Live is in the background. Keep the recording notification visible; its Stop button also ends the recording.',
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Calls or network interruptions can pause the camera feed or overlay and cause gaps. Return to CSN.Live and stop the recording to finalize the saved clip. Shutting down the phone, force-stopping CSN.Live, or losing power can interrupt a file; no app can guarantee recording through those events.',
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'After a successful recording, CSN.Live keeps its local copy and saves another copy to the phone gallery. The gallery copy is made when recording finishes.',
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _onPlayerEvent(Map<dynamic, dynamic> event) {
     if (!mounted) return;
     final stoppedByNative =
@@ -916,6 +954,12 @@ class _CameraPageState extends State<CameraPage> {
                         icon: const Icon(Icons.open_in_full_rounded),
                       ),
                     if (_recording)
+                      IconButton.filledTonal(
+                        tooltip: 'Recording safety',
+                        onPressed: _showRecordingSafety,
+                        icon: const Icon(Icons.info_outline_rounded),
+                      ),
+                    if (_recording)
                       Text(
                         _elapsed(),
                         style: const TextStyle(color: Colors.white),
@@ -1108,6 +1152,11 @@ class RecordingsPage extends StatefulWidget {
 
 class _RecordingsPageState extends State<RecordingsPage> {
   late Future<List<File>> _files;
+  final Set<String> _selectedPaths = {};
+  bool _selectionMode = false;
+
+  List<File> get _selectedFiles =>
+      _selectedPaths.map((path) => File(path)).toList(growable: false);
 
   @override
   void initState() {
@@ -1139,12 +1188,69 @@ class _RecordingsPageState extends State<RecordingsPage> {
 
   void _refresh() => setState(() => _files = _loadFiles());
 
+  void _toggleSelection(File file) {
+    setState(() {
+      if (!_selectedPaths.add(file.path)) _selectedPaths.remove(file.path);
+      _selectionMode = _selectedPaths.isNotEmpty;
+    });
+  }
+
+  void _selectAll(List<File> files) {
+    setState(() {
+      if (_selectedPaths.length == files.length) {
+        _selectedPaths.clear();
+        _selectionMode = false;
+      } else {
+        _selectedPaths
+          ..clear()
+          ..addAll(files.map((file) => file.path));
+        _selectionMode = true;
+      }
+    });
+  }
+
+  Future<void> _toggleSelectAll() async {
+    try {
+      _selectAll(await _files);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not select recordings: $error')),
+        );
+      }
+    }
+  }
+
+  void _openSelection(File file) {
+    if (_selectionMode) {
+      _toggleSelection(file);
+      return;
+    }
+    unawaited(_openRecording(file));
+  }
+
+  Future<void> _openRecording(File file) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => RecordingPlayerPage(file: file)),
+    );
+    if (mounted) _refresh();
+  }
+
   Future<void> _shareRecording(File file) async {
+    await _shareRecordings([file]);
+  }
+
+  Future<void> _shareRecordings(List<File> files) async {
+    if (files.isEmpty) return;
     try {
       await SharePlus.instance.share(
         ShareParams(
-          files: [XFile(file.path, mimeType: 'video/mp4')],
-          text: 'CSN.Live recording',
+          files: files
+              .map((file) => XFile(file.path, mimeType: 'video/mp4'))
+              .toList(growable: false),
+          text: files.length == 1
+              ? 'CSN.Live recording'
+              : '${files.length} CSN.Live recordings',
         ),
       );
     } catch (error) {
@@ -1153,6 +1259,90 @@ class _RecordingsPageState extends State<RecordingsPage> {
           SnackBar(content: Text('Could not share this video: $error')),
         );
       }
+    }
+  }
+
+  Future<bool> _confirmDelete(int count) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(count == 1 ? 'Delete this video?' : 'Delete videos?'),
+          content: Text(
+            'This removes ${count == 1 ? 'the video' : 'these $count videos'} '
+            'and its app-only recording files from CSN.Live. Copies already '
+            'saved to your phone gallery remain there.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton.tonal(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Delete'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+
+  Future<void> _deleteRecordings(List<File> files) async {
+    if (files.isEmpty || !await _confirmDelete(files.length)) return;
+    final docs = await getApplicationDocumentsDirectory();
+    final recordingRoot = Directory(
+      '${docs.path}${Platform.pathSeparator}recordings',
+    ).absolute.path;
+    var deleted = 0;
+    var failed = 0;
+    for (final file in files) {
+      final session = file.parent;
+      final isExpectedSession =
+          session.parent.absolute.path == recordingRoot &&
+          session.path.split(Platform.pathSeparator).last.startsWith('session_') &&
+          file.uri.pathSegments.last.startsWith('CSNLive_');
+      if (!isExpectedSession) {
+        failed++;
+        continue;
+      }
+      try {
+        if (await session.exists()) await session.delete(recursive: true);
+        deleted++;
+      } catch (error) {
+        failed++;
+        CrashLog.record('delete recording', error);
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _selectionMode = false;
+      _selectedPaths.clear();
+      _files = _loadFiles();
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          failed == 0
+              ? 'Deleted ${deleted == 1 ? 'video' : '$deleted videos'} from CSN.Live.'
+              : 'Deleted $deleted; could not delete $failed.',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _handleMenu(String action, File file) async {
+    switch (action) {
+      case 'play':
+        await _openRecording(file);
+        return;
+      case 'share':
+        await _shareRecording(file);
+        return;
+      case 'gallery':
+        await _saveRecordingToGallery(file);
+        return;
+      case 'delete':
+        await _deleteRecordings([file]);
+        return;
     }
   }
 
@@ -1178,9 +1368,37 @@ class _RecordingsPageState extends State<RecordingsPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Recordings'),
+      leading: _selectionMode
+          ? IconButton(
+              tooltip: 'Cancel selection',
+              onPressed: () => setState(() {
+                _selectionMode = false;
+                _selectedPaths.clear();
+              }),
+              icon: const Icon(Icons.close),
+            )
+          : null,
+      title: Text(
+        _selectionMode ? '${_selectedPaths.length} selected' : 'Recordings',
+      ),
       actions: [
-        IconButton(onPressed: _refresh, icon: const Icon(Icons.refresh)),
+        if (_selectionMode)
+          IconButton(
+            tooltip: 'Select all or clear selection',
+            onPressed: _toggleSelectAll,
+            icon: const Icon(Icons.select_all_rounded),
+          ),
+        if (!_selectionMode)
+          IconButton(
+            tooltip: 'Select videos',
+            onPressed: () => setState(() => _selectionMode = true),
+            icon: const Icon(Icons.checklist_rounded),
+          ),
+        IconButton(
+          tooltip: 'Refresh recordings',
+          onPressed: _refresh,
+          icon: const Icon(Icons.refresh),
+        ),
       ],
     ),
     body: FutureBuilder<List<File>>(
@@ -1219,48 +1437,168 @@ class _RecordingsPageState extends State<RecordingsPage> {
             ),
           );
         }
-        return ListView.builder(
+        return GridView.builder(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+            childAspectRatio: .84,
+          ),
           itemCount: files.length,
           itemBuilder: (context, index) {
             final file = files[index];
             final stat = file.statSync();
-            return ListTile(
-              leading: const CircleAvatar(
-                backgroundColor: Color(0xFF2B1113),
-                child: Icon(Icons.play_arrow_rounded, color: Color(0xFFE32636)),
+            final selected = _selectedPaths.contains(file.path);
+            return Card(
+              clipBehavior: Clip.antiAlias,
+              margin: EdgeInsets.zero,
+              child: InkWell(
+                onTap: () => _openSelection(file),
+                onLongPress: () => _toggleSelection(file),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          const ColoredBox(color: Color(0xFF171719)),
+                          Center(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFE32636).withValues(alpha: .9),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Padding(
+                                padding: EdgeInsets.all(12),
+                                child: Icon(
+                                  Icons.play_arrow_rounded,
+                                  size: 34,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (selected)
+                            const ColoredBox(
+                              color: Color(0x55200000),
+                              child: Center(
+                                child: Icon(
+                                  Icons.check_circle_rounded,
+                                  size: 48,
+                                  color: Color(0xFFE32636),
+                                ),
+                              ),
+                            ),
+                          Positioned(
+                            top: 2,
+                            right: 2,
+                            child: PopupMenuButton<String>(
+                              tooltip: 'Video options',
+                              onSelected: (action) =>
+                                  unawaited(_handleMenu(action, file)),
+                              itemBuilder: (context) => const [
+                                PopupMenuItem(
+                                  value: 'play',
+                                  child: ListTile(
+                                    leading: Icon(Icons.play_arrow_rounded),
+                                    title: Text('Play'),
+                                  ),
+                                ),
+                                PopupMenuItem(
+                                  value: 'share',
+                                  child: ListTile(
+                                    leading: Icon(Icons.share_outlined),
+                                    title: Text('Share'),
+                                  ),
+                                ),
+                                PopupMenuItem(
+                                  value: 'gallery',
+                                  child: ListTile(
+                                    leading: Icon(Icons.save_alt_rounded),
+                                    title: Text('Save to gallery'),
+                                  ),
+                                ),
+                                PopupMenuItem(
+                                  value: 'delete',
+                                  child: ListTile(
+                                    leading: Icon(Icons.delete_outline),
+                                    title: Text('Delete from CSN.Live'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (_selectionMode)
+                            Positioned(
+                              top: 3,
+                              left: 3,
+                              child: Icon(
+                                selected
+                                    ? Icons.check_circle
+                                    : Icons.radio_button_unchecked,
+                                color: selected ? Colors.redAccent : Colors.white,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            file.uri.pathSegments.last,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '${stat.modified.toLocal()} · ${(stat.size / 1048576).toStringAsFixed(1)} MB',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              title: Text(file.uri.pathSegments.last),
-              subtitle: Text(
-                '${stat.modified.toLocal()} · ${(stat.size / 1048576).toStringAsFixed(1)} MB',
-              ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    tooltip: 'Share recording',
-                    onPressed: () => unawaited(_shareRecording(file)),
-                    icon: const Icon(Icons.share_outlined),
-                  ),
-                  IconButton(
-                    tooltip: 'Save a copy to gallery',
-                    onPressed: () => unawaited(_saveRecordingToGallery(file)),
-                    icon: const Icon(Icons.save_alt_rounded),
-                  ),
-                ],
-              ),
-              onTap: () async {
-                await Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => RecordingPlayerPage(file: file),
-                  ),
-                );
-                _refresh();
-              },
             );
           },
         );
       },
     ),
+    bottomNavigationBar: _selectionMode && _selectedPaths.isNotEmpty
+        ? SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _shareRecordings(_selectedFiles),
+                      icon: const Icon(Icons.share_outlined),
+                      label: const Text('Share'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      onPressed: () => _deleteRecordings(_selectedFiles),
+                      icon: const Icon(Icons.delete_outline),
+                      label: const Text('Delete'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          )
+        : null,
   );
 }
 
