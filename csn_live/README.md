@@ -36,7 +36,7 @@ Build 2019 was compiled from this source with H.264 recording, the recordings gr
 - `../dist/csn-live-release-arm64-build2019.apk.sha256`
 - SHA-256: `0DA060EA203615580F04176DCF9CBC1BC817FB4709A5E703F141BADD04D557D0`
 
-Flutter analysis reports no issues. The current GitHub release is [android-18](https://github.com/Navaneeth006/csn-final-app/releases/tag/android-18). Build 2019 adds stable-source waiting, atomic MP4 publishing, gallery failure handling, and asynchronous file metadata reads and is pending its GitHub release. Physical-device recording, overlay composition, share, and saved-file playback tests are outstanding.
+Flutter analysis reports no issues. The current GitHub release is [android-19](https://github.com/Navaneeth006/csn-final-app/releases/tag/android-19), with the signed arm64 APK, AAB, checksum file, and Play upload package. Physical-device recording, overlay composition, share, and saved-file playback tests are outstanding.
 
 ## Current iOS build
 

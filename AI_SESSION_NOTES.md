@@ -279,6 +279,14 @@ Updated: 26 Dec 2026
 - Flutter analysis passed; Android arm64 APK build 2019 compiled at `dist/csn-live-release-arm64-build2019.apk`, SHA-256 `0DA060EA203615580F04176DCF9CBC1BC817FB4709A5E703F141BADD04D557D0`.
 - Real hardware testing remains required for a live camera, lock screen, calls, gallery playback, multi-phone access and share actions.
 
+## Android 19 release completion (2 Jan 2027)
+
+- Pushed source commit `fefacb6` and tag `android-19`; GitHub Actions Android signed build run 19 completed successfully.
+- Verified GitHub release `android-19` contains `csn-live-release-arm64.apk`, `csn-live-release.aab`, `android-play-upload.zip`, and `SHA256SUMS.txt`.
+- Updated the root README, app README, start page, Firebase setup and download index to point to Android 19.
+- Local build 2019 remains available at `dist/csn-live-release-arm64-build2019.apk` with its neighboring checksum. The CI release assets are signed with the Android upload key.
+- The app is built and published, but connected-camera recording, phone sleep/call behavior, multi-device RTSP limits, gallery playback and sharing still require real-device checks.
+
 ## Android update analysis (27 Dec 2026, commits `7e04b1d`, `042c052`, `48fc35c`)
 
 - Local branch `final` matches GitHub `final/main` at `48fc35c`. Working tree clean. New GitHub release `android-16` (local signed build 21 APK is in `dist/csn-live-release-arm64-build21.apk`). iOS release is still `ios-11` (no new IPA).

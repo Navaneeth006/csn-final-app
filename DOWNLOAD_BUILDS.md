@@ -25,7 +25,7 @@ For TestFlight or App Store distribution, use [iOS signed IPA](https://github.co
 
 ## Current published downloads
 
-- [Latest Android release](https://github.com/Navaneeth006/csn-final-app/releases/tag/android-18) — signed arm64 APK, AAB, checksum and Play Store package.
+- [Latest Android release](https://github.com/Navaneeth006/csn-final-app/releases/tag/android-19) — signed arm64 APK, AAB, checksum and Play Store package.
 - [Latest iOS release](https://github.com/Navaneeth006/csn-final-app/releases/tag/ios-11) — unsigned IPA and install instructions.
 
 New releases appear here after their GitHub Actions builds finish successfully.

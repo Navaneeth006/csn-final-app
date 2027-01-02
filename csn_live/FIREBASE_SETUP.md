@@ -48,9 +48,9 @@ page.
 
 GitHub **Actions > Android signed build > Run workflow**, tick **create_release**.
 The workflow builds the signed APK, AAB and `android-play-upload.zip` and attaches
-them to a GitHub Release. The current release is `android-18` (recordings grid
-and safety guide, Android version code 2018):
-`https://github.com/Navaneeth006/csn-final-app/releases/tag/android-18`.
+them to a GitHub Release. The current release is `android-19` (recordings grid,
+safety guide, atomic H.264 recording finalization, Android version code 2019):
+`https://github.com/Navaneeth006/csn-final-app/releases/tag/android-19`.
 See `docs/PLAY_UPLOAD_STEPS.md`.
 
 ## Publish an iOS build (unsigned)
